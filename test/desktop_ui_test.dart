@@ -172,8 +172,8 @@ void main() {
     for (final (width, count) in [(1280.0, 9), (1920.0, 8)]) {
       testWidgets('$width px', (t) async {
         await pumpDesktop(t, '/home', size: Size(width, 1000));
-        // (the first grid is the shortcuts: Shuffle all, Liked songs…)
-        final tiles = find.descendant(of: find.byType(GridView).at(1), matching: find.byType(InkWell));
+        // (the shortcuts above them, Shuffle all, Liked songs…, are a row of their own, not a grid)
+        final tiles = find.descendant(of: find.byType(GridView).first, matching: find.byType(InkWell));
         expect(tiles, findsNWidgets(count));
         expect(t.getSize(tiles.first).height, 72);
       });
@@ -444,7 +444,8 @@ void main() {
     final sem = t.ensureSemantics();
     await pumpDesktop(t, '/home');
     const labels = ['Shuffle all', 'Liked songs', 'Made for you', 'Your stats', 'Ensemble', 'Continue here'];
-    final grid = find.byType(GridView).first;
+    // a row as wide as their labels (a grid of its own didn't line up with the album tiles under it)
+    final grid = find.ancestor(of: find.text('Shuffle all'), matching: find.byType(Wrap)).first;
     Finder tileOf(String l) =>
         find.ancestor(of: find.descendant(of: grid, matching: find.text(l)), matching: find.byType(Material)).first;
     final tops = {for (final l in labels) t.getTopLeft(tileOf(l)).dy.round()};

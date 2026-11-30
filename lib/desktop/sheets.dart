@@ -103,11 +103,12 @@ Future<Object?> openDesktopSheet(
 }
 
 /// A menu by the pointer: to its right and below; flipped to its left when there's no room on the right, and
-/// moved up to stay inside the window. 300 px wide at most.
+/// moved up to stay inside the window. 340 px wide at most (at 300 a row's description, "This song, then songs
+/// like it, without end", left its last word alone on a second line).
 class MenuLayout extends SingleChildLayoutDelegate {
   MenuLayout(this.at);
   final Offset? at;
-  static const margin = 8.0, width = 300.0;
+  static const margin = 8.0, width = 340.0;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>

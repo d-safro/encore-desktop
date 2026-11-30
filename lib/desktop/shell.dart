@@ -57,12 +57,14 @@ final sideSections = [
   const SideItem('Search', Icons.search_rounded, '/search'),
   const SideItem('Discover', Icons.auto_awesome_rounded, '/discover'),
   SideItem('Playlists', Icons.queue_music_rounded, '/library?tab=0', match: (l) => _libraryTab(l, 0)),
-  SideItem('Podcasts', Icons.podcasts_rounded, '/library?tab=1', match: (l) => _libraryTab(l, 1)),
+  // (a podcast's page and Add podcast are under Podcasts too)
+  SideItem('Podcasts', Icons.podcasts_rounded, '/library?tab=1', match: (l) => _libraryTab(l, 1) || l.startsWith('/podcast')),
   const SideItem('Radio', Icons.radio_rounded, '/radio'),
 ];
 
 final sideLibrary = [
-  SideItem('Albums', Icons.album_rounded, '/library?tab=2', match: (l) => _libraryTab(l, 2)),
+  // (and a list of albums from Home's "See all")
+  SideItem('Albums', Icons.album_rounded, '/library?tab=2', match: (l) => _libraryTab(l, 2) || l.startsWith('/albums/')),
   SideItem('Artists', Icons.person_rounded, '/library?tab=3', match: (l) => _libraryTab(l, 3)),
   const SideItem('Following', Icons.how_to_reg_rounded, '/following'),
   SideItem('Songs', Icons.music_note_rounded, '/library?tab=4', match: (l) => _libraryTab(l, 4)),
@@ -304,7 +306,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 /// bar's gray text barely showed on).
 Color windowBackground(ColorScheme cs) => cs.brightness == Brightness.dark
     ? Color.alphaBlend(Colors.black.withValues(alpha: 0.5), cs.surface)
-    : Color.alphaBlend(cs.onSurface.withValues(alpha: 0.07), cs.surface);
+    : Color.alphaBlend(cs.onSurface.withValues(alpha: 0.10), cs.surface);
 
 /// A rounded page area, like the panes of a desktop music app.
 class _Pane extends StatelessWidget {
@@ -313,11 +315,21 @@ class _Pane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = AppLook.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(look.r(12));
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(look.r(12)),
-        child: ColoredBox(color: Theme.of(context).colorScheme.surface, child: child),
+        borderRadius: radius,
+        child: Container(
+          color: cs.surface,
+          // light theme: a hairline round the pane (a near-white pane on a light gray window barely showed
+          // its edge); dark panes stand out from the darker window on their own
+          foregroundDecoration: cs.brightness == Brightness.light
+              ? BoxDecoration(borderRadius: radius, border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)))
+              : null,
+          child: child,
+        ),
       ),
     );
   }
@@ -554,7 +566,7 @@ class _LyricsPanel extends ConsumerWidget {
       ),
       body: song == null
           ? const Center(child: Text('Nothing playing'))
-          : LyricsView(key: ValueKey('lyrics-${song.id}'), song: song),
+          : LyricsView(key: ValueKey('lyrics-${song.id}'), song: song, compact: true), // a narrow panel: smaller words, fewer wrapped lines
     );
   }
 }
@@ -828,11 +840,7 @@ class _BarSeekState extends ConsumerState<_BarSeek> {
         ),
         Expanded(
           child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-            ),
+            data: _barSlider(context),
             child: SizedBox(
               height: 20,
               child: Semantics(label: 'Position', child: Slider(
@@ -852,6 +860,20 @@ class _BarSeekState extends ConsumerState<_BarSeek> {
       ],
     );
   }
+}
+
+/// The player bar's thin sliders (position, volume): one plain rounded track, like a desktop player's, without
+/// Material 3's gap at the thumb and dot at the end; the part still to play is visible on the light theme too.
+SliderThemeData _barSlider(BuildContext context) {
+  final cs = Theme.of(context).colorScheme;
+  return SliderTheme.of(context).copyWith(
+    trackHeight: 3,
+    trackShape: const RoundedRectSliderTrackShape(),
+    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+    overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+    inactiveTrackColor: cs.onSurface.withValues(alpha: 0.16),
+    secondaryActiveTrackColor: cs.onSurface.withValues(alpha: 0.28),
+  );
 }
 
 /// Encore's own volume (the "Encore" stream in KDE's volume applet); scroll on it to change it.
@@ -913,11 +935,7 @@ class _VolumeState extends State<_Volume> {
           SizedBox(
             width: 110,
             child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-              ),
+              data: _barSlider(context),
               child: Semantics(label: 'Volume', child: Slider(value: _v, onChanged: _set)),
             ),
           ),
@@ -1065,6 +1083,19 @@ class _GutterScrollState extends State<_GutterScroll> {
     super.dispose();
   }
 
+  /// More rows below: the last visible one fades out instead of being cut through its letters (a short window).
+  bool _more = false;
+
+  bool _onMetrics(ScrollMetricsNotification n) {
+    _check(n.metrics);
+    return false;
+  }
+
+  void _check(ScrollMetrics m) {
+    final more = m.extentAfter > 1;
+    if (more != _more) setState(() => _more = more);
+  }
+
   @override
   Widget build(BuildContext context) => ScrollConfiguration(
     behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
@@ -1075,7 +1106,25 @@ class _GutterScrollState extends State<_GutterScroll> {
       crossAxisMargin: 2,
       mainAxisMargin: 4,
       thumbColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.28),
-      child: widget.builder(_ctl),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) {
+            _check(n.metrics);
+            return false;
+          },
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.black, Colors.black, if (_more) Colors.transparent else Colors.black],
+              stops: [0, r.height <= 32 ? 0 : (r.height - 32) / r.height, 1],
+            ).createShader(r),
+            child: widget.builder(_ctl),
+          ),
+        ),
+      ),
     ),
   );
 }
