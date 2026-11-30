@@ -306,7 +306,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 /// bar's gray text barely showed on).
 Color windowBackground(ColorScheme cs) => cs.brightness == Brightness.dark
     ? Color.alphaBlend(Colors.black.withValues(alpha: 0.5), cs.surface)
-    : Color.alphaBlend(cs.onSurface.withValues(alpha: 0.07), cs.surface);
+    : Color.alphaBlend(cs.onSurface.withValues(alpha: 0.10), cs.surface);
 
 /// A rounded page area, like the panes of a desktop music app.
 class _Pane extends StatelessWidget {
@@ -315,11 +315,21 @@ class _Pane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = AppLook.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(look.r(12));
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(look.r(12)),
-        child: ColoredBox(color: Theme.of(context).colorScheme.surface, child: child),
+        borderRadius: radius,
+        child: Container(
+          color: cs.surface,
+          // light theme: a hairline round the pane (a near-white pane on a light gray window barely showed
+          // its edge); dark panes stand out from the darker window on their own
+          foregroundDecoration: cs.brightness == Brightness.light
+              ? BoxDecoration(borderRadius: radius, border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)))
+              : null,
+          child: child,
+        ),
       ),
     );
   }
@@ -556,7 +566,7 @@ class _LyricsPanel extends ConsumerWidget {
       ),
       body: song == null
           ? const Center(child: Text('Nothing playing'))
-          : LyricsView(key: ValueKey('lyrics-${song.id}'), song: song),
+          : LyricsView(key: ValueKey('lyrics-${song.id}'), song: song, compact: true), // a narrow panel: smaller words, fewer wrapped lines
     );
   }
 }

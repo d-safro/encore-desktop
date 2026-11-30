@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:encore/desktop/shell.dart';
+import 'package:encore_core/ui/widgets.dart';
 
 import 'support/ui_rig.dart';
 
@@ -34,5 +35,40 @@ void main() {
       expect(theme.inactiveTrackColor!.a, greaterThan(0.1));
     }
     expect(find.byType(Slider), findsAtLeastNWidgets(2));
+  });
+  testWidgets('a song row\'s hover is a rounded row set in from the page\'s edges', (t) async {
+    await pumpDesktop(t, '/album/al2');
+    final row = find.byType(SongTile).first;
+    final ink = find.descendant(of: row, matching: find.byType(InkWell)).first;
+    expect(t.widget<InkWell>(ink).borderRadius, isNotNull);
+    expect(t.getTopLeft(ink).dx - t.getTopLeft(row).dx, 8);
+    expect(t.getTopRight(row).dx - t.getTopRight(ink).dx, 8);
+  });
+
+  testWidgets('Settings: the index beside the page marks the section you\'re reading', (t) async {
+    await pumpDesktop(t, '/settings', size: const Size(1600, 1000));
+    FontWeight? weight(String name) => t
+        .widget<Text>(find.descendant(of: find.byType(InkWell), matching: find.text(name)).first)
+        .style
+        ?.fontWeight;
+    expect(weight('Server'), FontWeight.w600);
+    await t.dragFrom(const Offset(1000, 600), const Offset(0, -1500));
+    await settle(t);
+    expect(weight('Server'), isNot(FontWeight.w600));
+    expect(weight('Repertoire · Your mixes'), FontWeight.w600);
+  });
+
+  testWidgets('a genre: how many albums and songs, beside its play buttons (the row was empty on the left)', (t) async {
+    await pumpDesktop(t, '/genre/Rock');
+    final counts = find.textContaining(RegExp(r'^\d+ albums? · \d+ songs?$'));
+    expect(counts, findsOneWidget);
+    expect(find.ancestor(of: counts, matching: find.byType(PlayButtons)), findsOneWidget);
+  });
+
+  testWidgets('the full-window queue: its buttons in the column with the songs, not at the window\'s far edge', (t) async {
+    await pumpDesktop(t, '/queue');
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('Clear')), findsNothing);
+    expect(find.byTooltip('Clear'), findsOneWidget);
+    expect(t.getCenter(find.byTooltip('Clear')).dx, lessThan(1300));
   });
 }
