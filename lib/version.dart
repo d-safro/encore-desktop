@@ -1,3 +1,3 @@
 /// This app's version: shown in Settings, compared with its releases. Keep it in step with
 /// `version:` in pubspec.yaml (test/split_test.dart checks).
-const encoreVersion = '1.20.1';
+const encoreVersion = '1.21.0';
