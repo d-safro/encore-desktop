@@ -29,14 +29,14 @@ void main() {
   });
 
   group('the player bar\'s right-hand buttons', () {
-    const ids = ['nowPlaying', 'lyrics', 'queue', 'devices', 'sound', 'player'];
+    const ids = ['nowPlaying', 'lyrics', 'queue', 'radio', 'devices', 'sound', 'player'];
     test('room for all: all shown, the volume at its full length', () {
-      final fit = barActionsFit(420, ids);
+      final fit = barActionsFit(440, ids);
       expect(fit.shown, ids.toSet());
       expect(fit.slider, 110);
     });
     test('a little short: the volume gives up some length before any button goes', () {
-      final fit = barActionsFit(340, ids);
+      final fit = barActionsFit(370, ids);
       expect(fit.shown, ids.toSet());
       expect(fit.slider, inInclusiveRange(64, 109));
     });
@@ -44,6 +44,9 @@ void main() {
       final some = barActionsFit(260, ids);
       expect(some.shown, containsAll(['queue', 'lyrics']));
       expect(some.shown, isNot(contains('player')));
+      // song radio (also in every song's menu) leaves before the panels do
+      expect(some.shown, isNot(contains('radio')));
+      expect(barActionsFit(330, ids).shown, containsAll(['radio', 'nowPlaying', 'lyrics', 'queue']));
       expect(barActionsFit(180, ids).shown, {'queue'});
     });
     test('what\'s shown always fits, with the menu button and the private session\'s badge', () {

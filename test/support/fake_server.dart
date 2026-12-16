@@ -198,6 +198,9 @@ Map<String, dynamic> answer(String method, Map<String, String> q) {
     case 'getAlbum':
       final i = int.tryParse((q['id'] ?? 'al0').substring(2)) ?? 0;
       return {'album': albumJson(i, songs: true)};
+    case 'getSong':
+      final at = (q['id'] ?? 's0-0').substring(1).split('-').map(int.parse).toList();
+      return {'song': songJson(at[0], at[1])};
     case 'getArtists':
       return {
         'artists': {
