@@ -84,6 +84,10 @@ enum SidePanel { none, queue, lyrics, nowPlaying }
 
 double _pref(String k, double d) => prefs.getDouble(k) ?? d;
 
+/// The sidebar's widths: between [sidebarMin] and [sidebarMax] when open, [sidebarRail] folded to its icons.
+/// Its edge dragged narrower than [sidebarFoldAt] folds it.
+const sidebarMin = 200.0, sidebarMax = 360.0, sidebarRail = 72.0, sidebarFoldAt = 140.0;
+
 class DesktopShell extends ConsumerStatefulWidget {
   const DesktopShell({super.key, required this.location, required this.child, this.banner});
   final String location;
@@ -94,7 +98,29 @@ class DesktopShell extends ConsumerStatefulWidget {
 }
 
 class _DesktopShellState extends ConsumerState<DesktopShell> {
-  late double _side = _pref('sidebarWidth', 248).clamp(200, 360);
+  late double _side = _pref('sidebarWidth', 248).clamp(sidebarMin, sidebarMax);
+  // the sidebar folded to a strip of icons (its « button, Ctrl+B, or dragged narrow), like the side panel's »
+  late bool _rail = prefs.getBool('sidebarCollapsed') ?? false;
+  double? _sideDrag; // where a drag of the sidebar's edge has it, before it snaps
+  double _sideBefore = 0; // its open width when that drag began (folded by the drag, it opens at this again)
+  double get _sideWidth => _rail ? sidebarRail : _side;
+
+  void _toggleSidebar() {
+    setState(() => _rail = !_rail);
+    prefs.setBool('sidebarCollapsed', _rail);
+  }
+
+  /// The sidebar's edge dragged by [dx]: between its narrowest and widest it follows the mouse; pulled well past
+  /// the narrowest it folds to the strip of icons, and pulled back out it opens again.
+  void _dragSidebar(double dx) {
+    if (_sideDrag == null) _sideBefore = _side;
+    final at = (_sideDrag ?? _sideWidth) + dx;
+    _sideDrag = at;
+    setState(() {
+      _rail = at < sidebarFoldAt;
+      if (!_rail) _side = at.clamp(sidebarMin, sidebarMax);
+    });
+  }
   late double _panel = _pref('panelWidth', 360).clamp(280, 520);
   late SidePanel _shown = SidePanel.values.firstWhere(
     // debug builds can open with a panel (visual checks: ENCORE_PANEL=nowPlaying)
@@ -173,7 +199,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   /// The page keeps at least this much room; below it the side panel stays hidden.
   static const _minPage = 520.0;
-  bool get _panelFits => MediaQuery.sizeOf(context).width - _side - _panel - 32 >= _minPage;
+  bool get _panelFits => MediaQuery.sizeOf(context).width - _sideWidth - _panel - 32 >= _minPage;
 
   void _run(String id) {
     final h = audioHandler;
@@ -218,6 +244,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         _show(SidePanel.lyrics);
       case 'nowPlaying':
         _show(SidePanel.nowPlaying);
+      case 'sidebar':
+        _toggleSidebar();
       case 'devices':
         showDevicesSheet(context);
       case 'radio':
@@ -254,15 +282,38 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(width: 8),
-                  SizedBox(
-                    width: _side,
-                    child: _Pane(child: _Sidebar(location: widget.location)),
+                  AnimatedContainer(
+                    // (folding and opening slide; a drag of the edge follows the mouse)
+                    duration: _sideDrag != null ? Duration.zero : motion(context, const Duration(milliseconds: 160)),
+                    curve: Curves.easeOutCubic,
+                    width: _sideWidth,
+                    child: _Pane(
+                      // the strip is laid out at its own width while the pane slides, so nothing is squeezed
+                      child: _rail
+                          ? OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minWidth: sidebarRail,
+                              maxWidth: sidebarRail,
+                              child: _Sidebar(location: widget.location, rail: true, onToggle: _toggleSidebar),
+                            )
+                          : OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minWidth: _side,
+                              maxWidth: _side,
+                              child: _Sidebar(location: widget.location, onToggle: _toggleSidebar),
+                            ),
+                    ),
                   ),
                   _Splitter(
-                    onDrag: (dx) {
-                      setState(() => _side = (_side + dx).clamp(200, 360));
+                    onDrag: _dragSidebar,
+                    onDone: () {
+                      setState(() {
+                        if (_rail) _side = _sideBefore;
+                        _sideDrag = null;
+                      });
+                      prefs.setDouble('sidebarWidth', _side);
+                      prefs.setBool('sidebarCollapsed', _rail);
                     },
-                    onDone: () => prefs.setDouble('sidebarWidth', _side),
                   ),
                   Expanded(
                     child: _Pane(
@@ -377,8 +428,10 @@ class _Splitter extends StatelessWidget {
 }
 
 class _Sidebar extends ConsumerWidget {
-  const _Sidebar({required this.location});
+  const _Sidebar({required this.location, required this.onToggle, this.rail = false});
   final String location;
+  final bool rail; // folded: a strip of icons and covers, each named when the mouse is on it
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -387,8 +440,40 @@ class _Sidebar extends ConsumerWidget {
     final pins = ref.watch(libraryPinsProvider);
     final offline = ref.watch(offlineProvider);
     final online = ref.watch(devicesProvider).online;
-    Widget item(SideItem i, {Widget? leading}) {
+    Widget item(SideItem i, {Widget? leading, Widget? railLeading}) {
       final on = i.shows(location);
+      if (rail) {
+        // just the icon (or the cover, a little bigger than beside a name), named in a tooltip and for screen
+        // readers
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          child: Tooltip(
+            message: i.label,
+            waitDuration: const Duration(milliseconds: 300),
+            preferBelow: false,
+            child: Material(
+              color: on ? cs.primary.withValues(alpha: 0.14) : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppLook.of(context).r(10)),
+              clipBehavior: Clip.antiAlias,
+              child: Semantics(
+                button: true,
+                selected: on,
+                label: i.label,
+                excludeSemantics: true,
+                child: InkWell(
+                  onTap: () => context.go(i.path),
+                  child: SizedBox(
+                    height: 44,
+                    child: Center(
+                      child: railLeading ?? leading ?? Icon(i.icon, size: 22, color: on ? cs.primary : cs.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
         child: Material(
@@ -422,44 +507,77 @@ class _Sidebar extends ConsumerWidget {
       );
     }
 
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-      child: Text(text.toUpperCase(), style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant, letterSpacing: 1.1)),
-    );
+    // (folded to icons: a line where a section's name would be)
+    const railLine = Divider(height: 17, indent: 20, endIndent: 20);
+    Widget header(String text) => rail
+        ? railLine
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Text(text.toUpperCase(), style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant, letterSpacing: 1.1)),
+          );
     final closed = ref.watch(_closedSectionsProvider);
     // a section you can fold away (a long list of playlists pushed Albums, Artists… far down the sidebar)
-    Widget folding(String text, {Widget? action}) => _SectionHeader(
-      text,
-      open: !closed.contains(text),
-      onToggle: () => ref.read(_closedSectionsProvider.notifier).toggle(text),
-      action: action,
+    Widget folding(String text, {Widget? action}) => rail
+        ? railLine
+        : _SectionHeader(
+            text,
+            open: !closed.contains(text),
+            onToggle: () => ref.read(_closedSectionsProvider.notifier).toggle(text),
+            action: action,
+          );
+    Widget toggle() => IconButton(
+      tooltip: rail ? 'Open the sidebar (Ctrl+B)' : 'Fold the sidebar (Ctrl+B)',
+      icon: Icon(
+        rail ? Icons.keyboard_double_arrow_right_rounded : Icons.keyboard_double_arrow_left_rounded,
+        size: 20,
+      ),
+      color: cs.onSurfaceVariant,
+      onPressed: onToggle,
+      // (small beside the name, so the header keeps its height)
+      visualDensity: rail ? null : VisualDensity.compact,
+      constraints: rail ? null : const BoxConstraints.tightFor(width: 32, height: 32),
+      padding: rail ? null : EdgeInsets.zero,
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
-          child: Row(
-            children: [
-              const EncoreLogo(size: 30),
-              const SizedBox(width: 10),
-              Text('Encore', style: t.titleLarge),
-              const Spacer(),
-              if (offline)
-                Tooltip(
-                  message: 'Offline: playing what\'s on this computer',
-                  child: Icon(Icons.cloud_off_rounded, size: 18, color: cs.onSurfaceVariant),
-                ),
-            ],
+        if (rail) ...[
+          const Padding(padding: EdgeInsets.only(top: 18, bottom: 6), child: Center(child: EncoreLogo(size: 30))),
+          Center(child: toggle()),
+          if (offline)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Tooltip(
+                message: 'Offline: playing what\'s on this computer',
+                child: Icon(Icons.cloud_off_rounded, size: 18, color: cs.onSurfaceVariant),
+              ),
+            ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 12, 8),
+            child: Row(
+              children: [
+                const EncoreLogo(size: 30),
+                const SizedBox(width: 10),
+                // (the name gives way first while the pane slides shut)
+                Expanded(child: Text('Encore', style: t.titleLarge, maxLines: 1, overflow: TextOverflow.clip, softWrap: false)),
+                if (offline)
+                  Tooltip(
+                    message: 'Offline: playing what\'s on this computer',
+                    child: Icon(Icons.cloud_off_rounded, size: 18, color: cs.onSurfaceVariant),
+                  ),
+                toggle(),
+              ],
+            ),
           ),
-        ),
         Expanded(
           child: _GutterScroll(
             builder: (ctl) => ListView(
               controller: ctl,
-              // the rows stop short of the edge: the scrollbar has its own lane beside them
-              padding: const EdgeInsets.only(bottom: 8, right: 10),
+              // the rows stop short of the edge: the scrollbar has its own lane beside them (the strip of icons
+              // is centred, its thin scrollbar over the margin)
+              padding: EdgeInsets.only(bottom: 8, right: rail ? 0 : 10),
               children: [
                 for (final i in sideSections) item(i),
                 header('Your library'),
@@ -487,11 +605,13 @@ class _Sidebar extends ConsumerWidget {
                             child: item(
                               SideItem(p.name, Icons.push_pin_rounded, '/${p.kind}/${p.id}'),
                               leading: Cover(p.cover, size: 22, radius: 5),
+                              railLeading: Cover(p.cover, size: 36, radius: 6),
                             ),
                           )
                         : item(
                             SideItem(p.name, Icons.push_pin_rounded, '/${p.kind}/${p.id}'),
                             leading: Cover(p.cover, size: 22, radius: 5),
+                            railLeading: Cover(p.cover, size: 36, radius: 6),
                           ),
                   ),
                 ...switch (ref.watch(playlistsProvider).value) {
@@ -506,6 +626,15 @@ class _Sidebar extends ConsumerWidget {
                               onTap: () => showNewPlaylistSheet(context, ref),
                             ),
                     ),
+                    if (rail && !offline)
+                      Center(
+                        child: IconButton(
+                          tooltip: 'New playlist',
+                          icon: const Icon(Icons.add_rounded, size: 22),
+                          color: cs.onSurfaceVariant,
+                          onPressed: () => showNewPlaylistSheet(context, ref),
+                        ),
+                      ),
                     if (!closed.contains('Playlists'))
                     for (final pl in lists.where((pl) => !pins.any((p) => p.kind == 'playlist' && p.id == pl.id)))
                       GestureDetector(
@@ -521,6 +650,7 @@ class _Sidebar extends ConsumerWidget {
                           child: item(
                             SideItem(pl.name, Icons.queue_music_rounded, '/playlist/${pl.id}'),
                             leading: Cover(pl.coverArt, size: 22, radius: 5, icon: Icons.queue_music_rounded),
+                            railLeading: Cover(pl.coverArt, size: 36, radius: 6, icon: Icons.queue_music_rounded),
                           ),
                         ),
                       ),
@@ -538,11 +668,25 @@ class _Sidebar extends ConsumerWidget {
         ),
         // a line between the scrolling list and what stays at the bottom; the same right inset as the rows
         // above (they leave a lane for the scrollbar)
-        const Divider(height: 9, indent: 16, endIndent: 26),
+        Divider(height: 9, indent: rail ? 20 : 16, endIndent: rail ? 20 : 26),
         if (online.isNotEmpty)
-          Padding(padding: const EdgeInsets.fromLTRB(8, 0, 18, 4), child: _DeviceHint(online.first)),
+          rail
+              ? Tooltip(
+                  message: online.first.state.playing && online.first.state.hasSong
+                      ? '${online.first.name}: ${online.first.state.title}'
+                      : '${online.first.name} is open',
+                  child: IconButton(
+                    icon: Icon(
+                      deviceIcon(online.first.kind),
+                      size: 20,
+                      color: online.first.state.playing ? cs.primary : cs.onSurfaceVariant,
+                    ),
+                    onPressed: () => showDevicesSheet(context),
+                  ),
+                )
+              : Padding(padding: const EdgeInsets.fromLTRB(8, 0, 18, 4), child: _DeviceHint(online.first)),
         Padding(
-          padding: const EdgeInsets.only(right: 10),
+          padding: EdgeInsets.only(right: rail ? 0 : 10),
           child: item(const SideItem('Settings', Icons.settings_rounded, '/settings')),
         ),
         const SizedBox(height: 8),
@@ -748,12 +892,12 @@ class PlayerBar extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         child: Row(
           children: [
-            // what's playing
+            // what's playing (a right click on the cover or the name: the song's menu)
             Expanded(
               flex: 3,
               child: Row(
                 children: [
-                  MouseRegion(
+                  PlayingMenuArea(child: MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: Tappable(
                       onTap: () => context.push('/player'),
@@ -769,10 +913,10 @@ class PlayerBar extends ConsumerWidget {
                         ),
                       )),
                     ),
-                  ),
+                  )),
                   const SizedBox(width: 12),
                   Flexible(
-                    child: Column(
+                    child: PlayingMenuArea(child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -791,7 +935,7 @@ class PlayerBar extends ConsumerWidget {
                               : () => context.push('/artist/${song.artistId}'),
                         ),
                       ],
-                    ),
+                    )),
                   ),
                   if (song != null && !isPodcastId(song.id))
                     IconButton(

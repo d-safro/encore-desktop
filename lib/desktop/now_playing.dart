@@ -10,6 +10,7 @@ import 'package:encore_core/data/models.dart';
 import 'package:encore_core/data/share_links.dart';
 import 'package:encore_core/playback/handler.dart';
 import 'package:encore_core/ui/actions.dart';
+import 'package:encore_core/ui/screens/player.dart' show PlayingMenuArea;
 import 'package:encore_core/ui/state.dart';
 import 'package:encore_core/ui/screens/radio.dart' show openSongRadio;
 import 'package:encore_core/ui/widgets.dart';
@@ -86,20 +87,22 @@ class NowPlayingPanel extends ConsumerWidget {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                   children: [
-                    // the cover, as wide as the panel
+                    // the cover, as wide as the panel (a right click on it or on the name: the song's menu)
                     AspectRatio(
                       aspectRatio: 1,
-                      child: Tappable(
-                        onTap: () => context.push('/player'),
-                        radius: 12,
-                        outset: 0,
-                        child: Cover(
-                          song?.coverArt ?? '',
-                          size: double.infinity,
+                      child: PlayingMenuArea(
+                        child: Tappable(
+                          onTap: () => context.push('/player'),
                           radius: 12,
-                          icon: Icons.music_note_outlined,
-                          artist: song?.artist ?? item.artist ?? '',
-                          album: song?.album ?? '',
+                          outset: 0,
+                          child: Cover(
+                            song?.coverArt ?? '',
+                            size: double.infinity,
+                            radius: 12,
+                            icon: Icons.music_note_outlined,
+                            artist: song?.artist ?? item.artist ?? '',
+                            album: song?.album ?? '',
+                          ),
                         ),
                       ),
                     ),
@@ -108,7 +111,7 @@ class NowPlayingPanel extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Column(
+                          child: PlayingMenuArea(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Marquee(
@@ -125,7 +128,7 @@ class NowPlayingPanel extends ConsumerWidget {
                                 style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
                               ),
                             ],
-                          ),
+                          )),
                         ),
                         if (song != null && !isPodcastId(song.id)) ...[
                           IconButton(

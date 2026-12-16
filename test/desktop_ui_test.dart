@@ -14,10 +14,11 @@ import 'package:encore_core/core/settings.dart';
 import 'package:encore/desktop/focus_ring.dart';
 import 'package:encore/desktop/sheets.dart' show MenuLayout;
 import 'package:encore/desktop/shell.dart' show windowBackground;
+import 'package:encore_core/ui/actions.dart' show PlaylistPickMenu;
 import 'package:encore_core/ui/sheets.dart';
 import 'package:encore_core/ui/widgets.dart';
 
-import 'support/fake_server.dart' show albumArtist, artistJson, serverGets, songJson;
+import 'support/fake_server.dart' show albumArtist, artistJson, playlistNames, serverGets, songJson;
 import 'support/ui_rig.dart';
 
 void main() {
@@ -245,7 +246,6 @@ void main() {
 
   group('the phone\'s other bottom sheets are dialogs', () {
     for (final (page, button, inside) in [
-      ('/album/al2', 'Add to playlist', 'New playlist'),
       ('/home', 'Your devices (Ctrl+D)', 'Your devices'),
       ('/home', 'Sound', 'Volume'),
     ]) {
@@ -426,18 +426,26 @@ void main() {
     }
   });
 
-  testWidgets('the Add to playlist dialog has its title, like the other dialogs', (t) async {
+  testWidgets('Add to playlist is a menu at the click: its name, New playlist, then the playlists', (t) async {
     await pumpDesktop(t, '/album/al2');
-    await t.tap(find.byTooltip('Add to playlist').first);
+    final button = find.byTooltip('Add to playlist').first;
+    final at = t.getCenter(button);
+    await t.tap(button);
     await settle(t);
-    final dialog = find.byType(Dialog);
-    final title = find.descendant(of: dialog, matching: find.text('Add to playlist'));
-    expect(title, findsOneWidget);
-    final ctx = t.element(title);
-    expect(t.widget<Text>(title).style?.fontSize, Theme.of(ctx).textTheme.titleLarge?.fontSize);
-    // above the choices
-    final first = find.descendant(of: dialog, matching: find.text('New playlist'));
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    final menu = find.byType(PlaylistPickMenu);
+    expect(menu, findsOneWidget);
+    final box = t.getRect(find.ancestor(of: menu, matching: find.byType(Material)).first);
+    expect(box.width, lessThanOrEqualTo(MenuLayout.width));
+    // beside the click: to its right, or to its left where there's no room
+    expect((box.left - at.dx).abs() < 2 || (box.right - at.dx).abs() < 2, isTrue);
+    // its name on top, then New playlist, then the playlists
+    final title = find.descendant(of: menu, matching: find.text('Add to playlist'));
+    final first = find.descendant(of: menu, matching: find.text('New playlist'));
+    final list = find.descendant(of: menu, matching: find.text(playlistNames.first));
     expect(t.getTopLeft(title).dy, lessThan(t.getTopLeft(first).dy));
+    expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(list).dy));
   });
 
   testWidgets('Home: the shortcuts are tiles in one row, not pills, with their full names for a screen reader', (t) async {
