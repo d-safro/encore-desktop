@@ -127,12 +127,15 @@ the setup program.
   picker (PipeWire), and Encore's own volume (also in Plasma's volume applet as "Encore").
 - A **Now playing** panel beside the page (the button in the player bar, or Ctrl+Shift+N): the cover, the song
   and artist, about the artist, up next and the song's details.
+- **Song radio** from what's playing: the radio button in the player bar or the Now playing panel, or
+  Ctrl+Shift+R (and "Song radio" in any song's right-click menu). It plays the song, then songs that sound like
+  it, without end, on a page of its own; while a radio plays the button is lit and brings you back to that page.
 - Notifications for new podcast episodes; downloads for offline play; Chromecast (the computer streams to the
   speaker on port 4547: on Fedora let it through with
   `sudo firewall-cmd --add-port=4547/tcp`, add `--permanent` to keep it).
 - Keyboard: Space play / pause, Ctrl+→ / Ctrl+← next / previous, Shift+→ / Shift+← 10 seconds, Ctrl+↑ / Ctrl+↓
   volume, Ctrl+F search, Ctrl+L like, Ctrl+S shuffle, Ctrl+R repeat, Ctrl+P full-screen player, Ctrl+Shift+Q
-  queue, Ctrl+Shift+L lyrics, Ctrl+D devices, Alt+← back, Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
+  queue, Ctrl+Shift+L lyrics, Ctrl+Shift+R song radio, Ctrl+D devices, Alt+← back, Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
   (Settings › Desktop › Keyboard shortcuts).
 - Windows: the same app, with the window, tray, media controls, notifications, sound settings and "Start when
   you log in" done the Windows way. The output-device picker lists Windows' devices.

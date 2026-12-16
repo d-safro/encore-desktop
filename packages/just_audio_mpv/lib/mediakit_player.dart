@@ -41,6 +41,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   /// The index that's currently playing
   int _currentIndex = 0;
 
+  /// The song mpv is on, followed through queue edits (see [PlayingSong]).
+  final _song = PlayingSong<Media>();
+
   /// [LoadRequest.initialPosition] or [seek] request before [Player.play] was called and/or finished loading.
   Duration? _setPosition;
 
@@ -158,11 +161,15 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _logger.severe('ERROR OCCURRED: $error');
       }),
       _player.stream.playlist.listen((playlist) {
-        if (_currentIndex != playlist.index) {
+        _currentIndex = playlist.index;
+        // only another song starts at 0:00 with its length still to come. The song that's playing keeps both when
+        // the queue changes around it (a song added, taken out or moved): mpv says its length once, so one
+        // dropped here stayed unknown for the rest of the song (no crossfade, no seek bar for a song whose
+        // length the server doesn't give), and a paused song showed 0:00, and was saved there, until it played
+        if (_song.changed(playlist.medias, playlist.index)) {
           _bufferedPosition = _position = Duration.zero;
-          _currentIndex = playlist.index;
+          _duration = _currentMedia?.extras?['overrideDuration'];
         }
-        _duration = _currentMedia?.extras?['overrideDuration'];
         _updatePlaybackEvent();
       }),
       _player.stream.playlistMode.listen((playlistMode) {
@@ -232,6 +239,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _mediaOpened = false;
     _loadCompleter = Completer();
     _currentIndex = request.initialIndex ?? 0;
+    _song.forget(); // a new queue
     _bufferedPosition = Duration.zero;
     _position = Duration.zero;
     _duration = null;
@@ -534,5 +542,43 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         throw UnsupportedError(
             '${audioSource.runtimeType} is currently not supported');
     }
+  }
+}
+
+/// Which song mpv is on, followed through changes to the queue. media_kit announces every change (a song added,
+/// taken out, moved) as a new playlist, and a moved song first at its old place, its new place a moment later.
+/// Only a different song is a song change; the same song at another place is the queue changing around it.
+class PlayingSong<T extends Object> {
+  T? _song;
+  int _index = -1;
+
+  /// A new queue is being loaded: its first playlist says which song it starts on.
+  void forget() {
+    _song = null;
+    _index = -1;
+  }
+
+  /// Takes the playlist as media_kit just gave it. True when mpv has moved on to another song.
+  bool changed(List<T> songs, int index) {
+    final at = index >= 0 && index < songs.length ? songs[index] : null;
+    final was = _song;
+    if (was == null) {
+      // the first playlist of a queue: where it starts (load sets the starting position and length itself)
+      _song = at;
+      _index = index;
+      return false;
+    }
+    if (index != _index) {
+      _index = index;
+      if (identical(at, was)) return false; // the same song at a new place: songs before it came or went
+      _song = at;
+      return true;
+    }
+    if (identical(at, was)) return false; // the queue changed somewhere else
+    // another song at the same place. The playing one is still in the queue: it was moved, or a song was put
+    // before it, and its new place is yet to come. It's gone: it was taken out, and the next one plays
+    if (songs.any((s) => identical(s, was))) return false;
+    _song = at;
+    return true;
   }
 }
