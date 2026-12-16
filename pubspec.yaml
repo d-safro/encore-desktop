@@ -34,7 +34,8 @@ dependencies:
   encore_core:
     git:
       url: https://github.com/d-safro/encore-core.git
-      ref: v1.16.0
+      # (a commit of encore_core's polish branch until its next release has a tag: then that tag goes here)
+      ref: 12ca21f91b02f756b1be90ca3a9bbbcfa2c954ac
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
