@@ -43,6 +43,11 @@ class DesktopHost extends core.EncoreHost {
   @override
   Future<void> afterPrefs() => desktop.initWindow();
 
+  /// Autostart at login (--hidden) opens only the tray icon. The startup animation is for opening Encore
+  /// yourself: it doesn't play then, or when the window is brought up from the tray later.
+  @override
+  bool get startsHidden => desktop.startedHidden;
+
   @override
   Future<void> afterPlayer(AudioHandler handler, ProviderContainer container) async {
     unawaited(desktop.startTray(handler));

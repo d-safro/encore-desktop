@@ -201,6 +201,9 @@ Future<void> _showIfNoTray() async {
 /// Command-line options: --hidden starts in the tray.
 void readArgs(List<String> args) => _startHidden = args.contains('--hidden');
 
+/// Started in the tray, with no window: nobody is looking, so there's no startup animation (see DesktopHost).
+bool get startedHidden => _startHidden;
+
 Future<void> showWindow() async {
   if (await windowManager.isMinimized()) await windowManager.restore();
   await windowManager.show();

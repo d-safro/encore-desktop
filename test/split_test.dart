@@ -3,6 +3,7 @@
 // downloads live in folders named after them), and the version the app reports.
 import 'dart:io';
 
+import 'package:encore/desktop/desktop.dart' show readArgs;
 import 'package:encore/desktop/host.dart';
 import 'package:encore/version.dart';
 import 'package:encore_core/core/host.dart';
@@ -36,6 +37,14 @@ void main() {
     encoreHost = host;
     expect(updateRepo, 'd-safro/encore-desktop');
     encoreHost = const EncoreHost();
+  });
+
+  test('started in the tray (--hidden, at login): no startup animation; opened normally: it plays', () {
+    addTearDown(() => readArgs(const []));
+    readArgs(const ['/music/a.flac']);
+    expect(const DesktopHost().startsHidden, isFalse);
+    readArgs(const ['--hidden']);
+    expect(const DesktopHost().startsHidden, isTrue);
   });
 
   test('the desktop release still reaches copies that ask d-safro/encore', () {
