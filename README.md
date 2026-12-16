@@ -114,7 +114,10 @@ the setup program.
 **On the desktop**
 - Every page from the phone, in a window made for a mouse and keyboard: a sidebar with your sections, liked
   songs and pins; a resizable side panel for the queue or lyrics; a player bar with volume along the bottom;
-  right-click for the menus a long-press opens on the phone. The full-screen player is the phone's.
+  right-click for the menus a long-press opens on the phone. Above the page: back and forward, the search box
+  in the middle, and a bell that lists new releases from artists you follow and new podcast episodes.
+- The full-screen player (Ctrl+P) is laid out for a window: the cover and the controls side by side, and the
+  song's sound wave drawn as it plays (Settings › Desktop switches the wave, and the measuring behind it, off).
 - Plasma's media controls, the lock screen, the keyboard's media keys and KDE Connect control Encore (MPRIS).
   On Windows: the media flyout by the volume, the lock screen and the media keys.
 - A tray icon: left click shows or hides the window, right click for play / pause, next and quit. Closing the

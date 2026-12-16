@@ -302,8 +302,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   static double mpvVolume(double volume, double master) =>
       (pow(volume.clamp(0.0, 1.0), 1 / 3) * master.clamp(0.0, 1.0) * 100).toDouble();
 
-  /// The filter chain mpv runs: pitch, then the shared filters, then the extra gain.
-  static String filterChain(String shared, double pitch, double gainDb) {
+  /// The filter chain mpv runs: pitch, then the shared filters, then the extra gain, then (with [meter]) the
+  /// level meter, which changes nothing in the sound.
+  static String filterChain(String shared, double pitch, double gainDb, {bool meter = false}) {
     final lavfi = [
       if (shared.isNotEmpty) shared,
       if (gainDb.abs() > 0.01) 'volume=volume=${gainDb.toStringAsFixed(2)}dB',
@@ -311,14 +312,66 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     return [
       if ((pitch - 1).abs() > 0.001) 'rubberband=pitch-scale=${pitch.toStringAsFixed(4)}',
       if (lavfi.isNotEmpty) 'lavfi=[$lavfi]',
+      if (meter) meterFilter,
     ].join(',');
+  }
+
+  // ── How loud the sound is right now (the full-screen player's sound wave) ──
+
+  /// Measures the sound as it passes, about 40 times a second: the highest peak and the average loudness of
+  /// each short piece, left for [level] to read. It sits last, so it measures what the equalizer made of the
+  /// song, before the volume (the wave is as tall at a quiet volume). Costs about half a percent of one core.
+  static const meterFilter =
+      '@meter:lavfi=[asetnsamples=n=1024:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level+RMS_level]';
+
+  /// Whether this FFmpeg (mpv's "ffmpeg-version") has the meter's options. A filter mpv can't build leaves a
+  /// song with no sound at all, so an FFmpeg older than 5 gets no meter. Builds named after a commit rather
+  /// than a number ("N-112233-g…", "git-2025-…") are newer than that.
+  static bool meterWorksOn(String ffmpegVersion) {
+    final v = ffmpegVersion.trim();
+    if (v.isEmpty) return false;
+    final m = RegExp(r'^n?(\d+)\.').firstMatch(v);
+    if (m != null) return int.parse(m.group(1)!) >= 5;
+    return v.startsWith('N-') || v.startsWith('git-');
+  }
+
+  /// The meter's reading out of mpv's "af-metadata/meter" ({"lavfi.astats.Overall.Peak_level":"-3.2",…}):
+  /// (peak, average) in dB below full scale, or null when there's no reading. Silence reads -inf: -120.
+  static (double, double)? parseLevel(String metadata) {
+    double? db(String key) {
+      final m = RegExp('"lavfi\\.astats\\.Overall\\.$key"\\s*:\\s*"([^"]*)"').firstMatch(metadata);
+      if (m == null) return null;
+      final v = double.tryParse(m.group(1)!);
+      if (v == null || v.isNaN) return m.group(1)!.contains('inf') ? -120 : null;
+      return v.clamp(-120.0, 0.0).toDouble();
+    }
+
+    final peak = db('Peak_level'), rms = db('RMS_level');
+    return peak == null || rms == null ? null : (peak, rms);
+  }
+
+  bool _meter = false;
+
+  /// (peak, average) in dB of what this player is playing right now, or null: paused, nothing loaded, or no
+  /// meter. Asked as a whole and never by key: mpv 0.37 crashes on "af-metadata/meter/by-key/…".
+  Future<(double, double)?> level() async {
+    final p = _player.platform;
+    if (!_meter || !_playing || !_mediaOpened || p is! NativePlayer) return null;
+    try {
+      return parseLevel(await p.getProperty('af-metadata/meter'));
+    } catch (_) {
+      return null; // the player was closed meanwhile
+    }
   }
 
   Future<void> applyFilters() async {
     try {
-      await _set('af', filterChain(JustAudioMpv.filters, _pitch, JustAudioMpv.boostDb));
+      final p = _player.platform;
+      _meter = JustAudioMpv.meter && p is NativePlayer && meterWorksOn(await p.getProperty('ffmpeg-version'));
+      await _set('af', filterChain(JustAudioMpv.filters, _pitch, JustAudioMpv.boostDb, meter: _meter));
     } catch (e) {
       _logger.warning('sound filters not applied: $e');
+      _meter = false;
       await _set('af', '');
     }
   }

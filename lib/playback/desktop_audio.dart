@@ -35,6 +35,18 @@ Future<void> applyDesktopSound(Settings s) =>
 /// Extra loudness (ReplayGain above the reference level), 0 for none.
 Future<void> setDesktopBoost(double db) => mpv.JustAudioMpv.setBoost(db);
 
+// ── The sound wave ──
+
+/// Whether the players measure how loud the sound is, for the full-screen player's sound wave (remembered).
+bool get soundWave => prefs.getBool('soundWave') ?? true;
+Future<void> setSoundWave(bool on) async {
+  await prefs.setBool('soundWave', on);
+  await mpv.JustAudioMpv.setMeter(on);
+}
+
+/// (peak, average) in dB of what's playing right now, or null when nothing plays.
+Future<(double, double)?> desktopLevel() => mpv.JustAudioMpv.level();
+
 // ── Volume and output device ──
 
 /// Encore's own volume (0..1), remembered between runs. KDE's volume applet shows it as the "Encore" stream.
@@ -112,6 +124,7 @@ Future<void> openKdeSettings(String which) async {
 /// Puts the remembered volume and device back when the app starts.
 Future<void> restoreDesktopSound() async {
   if (!isDesktop) return;
+  await mpv.JustAudioMpv.setMeter(soundWave);
   await mpv.JustAudioMpv.setMasterVolume(desktopVolume);
   if (desktopDevice != 'auto') await mpv.JustAudioMpv.setDevice(desktopDevice);
 }
