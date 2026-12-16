@@ -26,6 +26,7 @@ import 'package:encore_core/ui/actions.dart';
 import 'package:encore_core/ui/devices_sheet.dart';
 import 'package:encore_core/ui/screens/player.dart';
 import 'package:encore_core/ui/screens/search.dart' show searchBoxText;
+import 'package:encore_core/ui/screens/smart_playlist.dart' show showNewPlaylistSheet;
 import 'package:encore_core/ui/state.dart';
 import 'package:encore_core/ui/whats_playing.dart';
 import 'package:encore_core/ui/widgets.dart';
@@ -402,6 +403,14 @@ class _Sidebar extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
       child: Text(text.toUpperCase(), style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant, letterSpacing: 1.1)),
     );
+    final closed = ref.watch(_closedSectionsProvider);
+    // a section you can fold away (a long list of playlists pushed Albums, Artists… far down the sidebar)
+    Widget folding(String text, {Widget? action}) => _SectionHeader(
+      text,
+      open: !closed.contains(text),
+      onToggle: () => ref.read(_closedSectionsProvider.notifier).toggle(text),
+      action: action,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -464,7 +473,17 @@ class _Sidebar extends ConsumerWidget {
                   ),
                 ...switch (ref.watch(playlistsProvider).value) {
                   final lists? when lists.isNotEmpty => [
-                    header('Playlists'),
+                    folding(
+                      'Playlists',
+                      action: offline
+                          ? null
+                          : _HeaderButton(
+                              tooltip: 'New playlist',
+                              icon: Icons.add_rounded,
+                              onTap: () => showNewPlaylistSheet(context, ref),
+                            ),
+                    ),
+                    if (!closed.contains('Playlists'))
                     for (final pl in lists.where((pl) => !pins.any((p) => p.kind == 'playlist' && p.id == pl.id)))
                       GestureDetector(
                         onSecondaryTap: () => showCollectionMenu(
@@ -485,9 +504,11 @@ class _Sidebar extends ConsumerWidget {
                   ],
                   _ => const <Widget>[],
                 },
-                header('Browse'),
+                folding('Browse'),
+                // (folded: the page you're on stays, so the sidebar still shows where you are)
                 for (final i in sideLibrary)
-                  if (i.path != '/getting' || ref.watch(requestsOfferedProvider).value == true) item(i),
+                  if (i.path != '/getting' || ref.watch(requestsOfferedProvider).value == true)
+                    if (!closed.contains('Browse') || i.shows(location)) item(i),
               ],
             ),
           ),
@@ -505,6 +526,109 @@ class _Sidebar extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The sidebar sections folded away (by their names), remembered between runs.
+class _ClosedSections extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => {...?prefs.getStringList('sidebarFolded')};
+
+  void toggle(String name) {
+    state = state.contains(name) ? ({...state}..remove(name)) : {...state, name};
+    prefs.setStringList('sidebarFolded', state.toList());
+  }
+}
+
+final _closedSectionsProvider = NotifierProvider<_ClosedSections, Set<String>>(_ClosedSections.new);
+
+/// A sidebar section's name: a click folds the section away or opens it again. [action] sits at its right
+/// (Playlists: New playlist).
+class _SectionHeader extends StatefulWidget {
+  const _SectionHeader(this.text, {required this.open, required this.onToggle, this.action});
+  final String text;
+  final bool open;
+  final VoidCallback onToggle;
+  final Widget? action;
+  @override
+  State<_SectionHeader> createState() => _SectionHeaderState();
+}
+
+class _SectionHeaderState extends State<_SectionHeader> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final color = _hover ? cs.onSurface : cs.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                expanded: widget.open,
+                child: InkWell(
+                  onTap: widget.onToggle,
+                  borderRadius: BorderRadius.circular(AppLook.of(context).r(8)),
+                  hoverColor: Colors.transparent, // the name brightens instead (a gray box here read as a row)
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 6),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.text.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.labelSmall?.copyWith(color: color, letterSpacing: 1.1),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        // the arrow shows what a click does: always when folded (so the missing rows aren't a
+                        // puzzle), else only under the mouse
+                        AnimatedOpacity(
+                          opacity: !widget.open || _hover ? 1 : 0,
+                          duration: motion(context, const Duration(milliseconds: 120)),
+                          child: Icon(
+                            widget.open ? Icons.expand_more_rounded : Icons.chevron_right_rounded,
+                            size: 16,
+                            color: color,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ?widget.action,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small button at the right of a sidebar section's name.
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({required this.tooltip, required this.icon, required this.onTap});
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    icon: Icon(icon, size: 18),
+    onPressed: onTap,
+    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+    padding: EdgeInsets.zero,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+  );
 }
 
 /// "Pixel 10a is playing …": a nudge to take it over or control it.
@@ -659,141 +783,184 @@ class PlayerBar extends ConsumerWidget {
             // controls and seek bar
             Expanded(
               flex: 4,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Row(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // a narrow window: the skip buttons go first (Shift+← / → still skip), then shuffle and repeat
+                  // (Ctrl+S, Ctrl+R), so the row never runs past its space
+                  final fit = barControlsFit(box.maxWidth, skip: skip, button: _barButton(context));
+                  return Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      IconButton(
-                        tooltip: 'Shuffle (Ctrl+S)',
-                        icon: Icon(
-                          shuffle == ShuffleKind.smart ? Icons.auto_awesome_rounded : Icons.shuffle_rounded,
-                          size: 20,
-                          color: on(shuffle != ShuffleKind.off),
-                        ),
-                        onPressed: () => audioHandler.setShuffleKind(switch (shuffle) {
-                          ShuffleKind.off => ShuffleKind.on,
-                          ShuffleKind.on => ShuffleKind.smart,
-                          ShuffleKind.smart => ShuffleKind.off,
-                        }),
-                      ),
-                      IconButton(
-                        tooltip: 'Previous (Ctrl+←)',
-                        icon: const Icon(Icons.skip_previous_rounded),
-                        onPressed: audioHandler.skipToPrevious,
-                      ),
-                      if (skip) const SkipButton(key: ValueKey('bar-skip-back'), forward: false, size: 22, shortcut: 'Shift+←'),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            shape: const CircleBorder(),
-                            padding: EdgeInsets.zero,
-                            backgroundColor: cs.onSurface,
-                            foregroundColor: cs.surface,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (fit.modes)
+                            IconButton(
+                              tooltip: 'Shuffle (Ctrl+S)',
+                              icon: Icon(
+                                shuffle == ShuffleKind.smart ? Icons.auto_awesome_rounded : Icons.shuffle_rounded,
+                                size: 20,
+                                color: on(shuffle != ShuffleKind.off),
+                              ),
+                              onPressed: () => audioHandler.setShuffleKind(switch (shuffle) {
+                                ShuffleKind.off => ShuffleKind.on,
+                                ShuffleKind.on => ShuffleKind.smart,
+                                ShuffleKind.smart => ShuffleKind.off,
+                              }),
+                            ),
+                          IconButton(
+                            tooltip: 'Previous (Ctrl+←)',
+                            icon: const Icon(Icons.skip_previous_rounded),
+                            onPressed: audioHandler.skipToPrevious,
                           ),
-                          onPressed: playing ? audioHandler.pause : audioHandler.play,
-                          child: loading
-                              ? SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: cs.surface),
-                                )
-                              : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 26),
-                        ),
+                          if (fit.skip)
+                            const SkipButton(key: ValueKey('bar-skip-back'), forward: false, size: 22, shortcut: 'Shift+←'),
+                          const SizedBox(width: 4),
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                shape: const CircleBorder(),
+                                padding: EdgeInsets.zero,
+                                backgroundColor: cs.onSurface,
+                                foregroundColor: cs.surface,
+                              ),
+                              onPressed: playing ? audioHandler.pause : audioHandler.play,
+                              child: loading
+                                  ? SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: cs.surface),
+                                    )
+                                  : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 26),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          if (fit.skip)
+                            const SkipButton(key: ValueKey('bar-skip-forward'), forward: true, size: 22, shortcut: 'Shift+→'),
+                          IconButton(
+                            tooltip: 'Next (Ctrl+→)',
+                            icon: const Icon(Icons.skip_next_rounded),
+                            onPressed: audioHandler.skipToNext,
+                          ),
+                          if (fit.modes)
+                            IconButton(
+                              tooltip: 'Repeat (Ctrl+R)',
+                              icon: Icon(
+                                repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                                size: 20,
+                                color: on(repeat != AudioServiceRepeatMode.none),
+                              ),
+                              onPressed: () => audioHandler.setRepeatMode(switch (repeat) {
+                                AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+                                AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+                                _ => AudioServiceRepeatMode.none,
+                              }),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      if (skip) const SkipButton(key: ValueKey('bar-skip-forward'), forward: true, size: 22, shortcut: 'Shift+→'),
-                      IconButton(
-                        tooltip: 'Next (Ctrl+→)',
-                        icon: const Icon(Icons.skip_next_rounded),
-                        onPressed: audioHandler.skipToNext,
-                      ),
-                      IconButton(
-                        tooltip: 'Repeat (Ctrl+R)',
-                        icon: Icon(
-                          repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-                          size: 20,
-                          color: on(repeat != AudioServiceRepeatMode.none),
-                        ),
-                        onPressed: () => audioHandler.setRepeatMode(switch (repeat) {
-                          AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-                          AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-                          _ => AudioServiceRepeatMode.none,
-                        }),
-                      ),
+                      const _BarSeek(),
                     ],
-                  ),
-                  const _BarSeek(),
-                ],
+                  );
+                },
               ),
             ),
             // volume and panels
             Expanded(
               flex: 3,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: IconButtonTheme(
-                  // compact buttons, so they all fit beside the volume
-                  data: IconButtonThemeData(style: IconButton.styleFrom(visualDensity: VisualDensity.compact)),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        IconButton(
-                          tooltip: 'Now playing (Ctrl+Shift+N)',
-                          icon: Icon(Icons.view_sidebar_outlined, size: 20, color: on(panel == SidePanel.nowPlaying)),
-                          onPressed: () => onPanel(SidePanel.nowPlaying),
-                        ),
-                        IconButton(
-                          tooltip: 'Lyrics (Ctrl+Shift+L)',
-                          icon: Icon(Icons.lyrics_outlined, size: 20, color: on(panel == SidePanel.lyrics)),
-                          onPressed: () => onPanel(SidePanel.lyrics),
-                        ),
-                        IconButton(
-                          tooltip: 'Queue (Ctrl+Shift+Q)',
-                          icon: Icon(Icons.queue_music_rounded, size: 20, color: on(panel == SidePanel.queue)),
-                          onPressed: () => onPanel(SidePanel.queue),
-                        ),
-                        // the private session's badge (tap: end it)
-                        if (privateSessionOn(ref.watch(privateSessionProvider), DateTime.now()))
-                          IconButton(
-                            tooltip: 'Private session: plays aren\'t counted or shared. Click to end it',
-                            icon: Icon(Icons.lock_rounded, size: 20, color: cs.primary),
-                            onPressed: () => ref.read(privateSessionProvider.notifier).set(false),
-                          ),
-                        ValueListenableBuilder<CastInfo?>(
-                          valueListenable: castInfo,
-                          builder: (ctx, info, _) => IconButton(
-                            tooltip: info == null ? 'Your devices (Ctrl+D)' : 'Playing on ${info.name}',
-                            icon: Icon(
-                              info == null ? Icons.devices_rounded : Icons.cast_connected_rounded,
-                              size: 20,
-                              color: on(info != null),
-                            ),
-                            onPressed: () => showDevicesSheet(ctx),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Sound',
-                          icon: Icon(Icons.tune_rounded, size: 20, color: cs.onSurfaceVariant),
-                          onPressed: () => showSoundPanel(context, ref),
-                        ),
-                        const _Volume(),
-                        IconButton(
-                          tooltip: 'Full-screen player (Ctrl+P)',
-                          icon: Icon(Icons.open_in_full_rounded, size: 18, color: cs.onSurfaceVariant),
-                          onPressed: () => context.push('/player'),
-                        ),
-                      ],
+              child: ValueListenableBuilder<CastInfo?>(
+                valueListenable: castInfo,
+                builder: (context, info, _) {
+                  final private = privateSessionOn(ref.watch(privateSessionProvider), DateTime.now());
+                  // in the order they're shown; the volume sits between Sound and the full-screen button
+                  final actions = [
+                    _BarAction(
+                      'nowPlaying',
+                      'Now playing',
+                      'Ctrl+Shift+N',
+                      Icons.view_sidebar_outlined,
+                      () => onPanel(SidePanel.nowPlaying),
+                      on: panel == SidePanel.nowPlaying,
                     ),
-                  ),
-                ),
+                    _BarAction(
+                      'lyrics',
+                      'Lyrics',
+                      'Ctrl+Shift+L',
+                      Icons.lyrics_outlined,
+                      () => onPanel(SidePanel.lyrics),
+                      on: panel == SidePanel.lyrics,
+                    ),
+                    _BarAction(
+                      'queue',
+                      'Queue',
+                      'Ctrl+Shift+Q',
+                      Icons.queue_music_rounded,
+                      () => onPanel(SidePanel.queue),
+                      on: panel == SidePanel.queue,
+                    ),
+                    _BarAction(
+                      'devices',
+                      info == null ? 'Your devices' : 'Playing on ${info.name}',
+                      info == null ? 'Ctrl+D' : null,
+                      info == null ? Icons.devices_rounded : Icons.cast_connected_rounded,
+                      () => showDevicesSheet(context),
+                      on: info != null,
+                    ),
+                    _BarAction('sound', 'Sound', null, Icons.tune_rounded, () => showSoundPanel(context, ref)),
+                    _BarAction(
+                      'player',
+                      'Full-screen player',
+                      'Ctrl+P',
+                      Icons.open_in_full_rounded,
+                      () => context.push('/player'),
+                      size: 18,
+                    ),
+                  ];
+                  return LayoutBuilder(
+                    builder: (context, box) {
+                      // buttons that don't fit go into a ⋯ menu at their real size (scaled down to fit, they were
+                      // too small to read or hit in a narrow window)
+                      final fit = barActionsFit(box.maxWidth, [for (final a in actions) a.id], fixed: private ? 2 * barAction : barAction);
+                      Widget button(_BarAction a) => IconButton(
+                        tooltip: a.tooltip,
+                        icon: Icon(a.icon, size: a.size, color: on(a.on)),
+                        onPressed: a.run,
+                      );
+                      final shown = [for (final a in actions) if (fit.shown.contains(a.id)) a];
+                      final more = [for (final a in actions) if (!fit.shown.contains(a.id)) a];
+                      return Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButtonTheme(
+                          // compact buttons, so more of them fit beside the volume
+                          data: IconButtonThemeData(style: IconButton.styleFrom(visualDensity: VisualDensity.compact)),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown, // (only if even the queue button and the volume don't fit)
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                for (final a in shown)
+                                  if (a.id != 'player') button(a),
+                                // the private session's badge (tap: end it)
+                                if (private)
+                                  IconButton(
+                                    tooltip: 'Private session: plays aren\'t counted or shared. Click to end it',
+                                    icon: Icon(Icons.lock_rounded, size: 20, color: cs.primary),
+                                    onPressed: () => ref.read(privateSessionProvider.notifier).set(false),
+                                  ),
+                                _Volume(width: fit.slider),
+                                for (final a in shown)
+                                  if (a.id == 'player') button(a),
+                                if (more.isNotEmpty) _BarMore(more),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
             ),
           ],
@@ -801,6 +968,96 @@ class PlayerBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A button at the right of the player bar (or a row of its ⋯ menu when the window is too narrow for it).
+class _BarAction {
+  const _BarAction(this.id, this.label, this.keys, this.icon, this.run, {this.on = false, this.size = 20});
+  final String id, label;
+  final String? keys; // its shortcut, for the tooltip and the menu
+  final IconData icon;
+  final VoidCallback run;
+  final bool on; // lit: its panel is open, or music is on another device
+  final double size;
+  String get tooltip => keys == null ? label : '$label ($keys)';
+}
+
+/// The player bar's buttons that didn't fit, as a menu.
+class _BarMore extends StatelessWidget {
+  const _BarMore(this.actions);
+  final List<_BarAction> actions;
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 4),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(cs.surfaceContainerHigh),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppLook.of(context).r(12))),
+        ),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+      ),
+      menuChildren: [
+        for (final a in actions)
+          MenuItemButton(
+            leadingIcon: Icon(a.icon, size: 20, color: a.on ? cs.primary : cs.onSurfaceVariant),
+            trailingIcon: a.keys == null
+                ? null
+                : Text(a.keys!, style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+            onPressed: a.run,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(a.label, style: a.on ? TextStyle(color: cs.primary) : null),
+            ),
+          ),
+      ],
+      builder: (context, menu, _) => IconButton(
+        tooltip: 'More',
+        icon: Icon(
+          Icons.more_horiz_rounded,
+          size: 20,
+          color: actions.any((a) => a.on) ? cs.primary : cs.onSurfaceVariant,
+        ),
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+    );
+  }
+}
+
+/// How wide a button of the player bar's middle row is (Settings › Appearance › Compact makes them smaller).
+double _barButton(BuildContext context) => 48 + Theme.of(context).visualDensity.baseSizeAdjustment.dx;
+
+/// Which of the player bar's middle buttons fit in [width]: everything; without the skip buttons; or only
+/// previous, play and next. [button] is one button's width.
+({bool skip, bool modes}) barControlsFit(double width, {required bool skip, double button = 48}) {
+  const play = 48.0; // the round play button and the gaps beside it
+  final modes = width >= 4 * button + play;
+  return (skip: skip && width >= 6 * button + play, modes: modes);
+}
+
+/// How wide one of the player bar's right-hand buttons is (a compact icon button).
+const barAction = 36.0;
+
+/// Which of the player bar's right-hand buttons ([ids], in the order shown) fit in [width] beside the volume,
+/// and how long the volume slider is. The slider gives up some length first; then buttons move to a ⋯ menu,
+/// the least needed first (the full-screen player is also a click on the cover; the queue goes last and stays).
+/// [fixed] is what's always there: the mute button, and the private session's badge when it's on.
+({Set<String> shown, double slider}) barActionsFit(double width, List<String> ids, {double fixed = barAction}) {
+  const button = barAction, longest = 110.0, shortest = 64.0;
+  const leaving = ['player', 'sound', 'devices', 'nowPlaying', 'lyrics'];
+  final shown = {...ids};
+  double need(double slider) => fixed + slider + shown.length * button + (shown.length < ids.length ? button : 0);
+  var slider = (longest - (need(longest) - width)).clamp(shortest, longest);
+  for (final id in leaving) {
+    if (need(slider) <= width) break;
+    shown.remove(id);
+  }
+  // room left once buttons have gone: the slider takes it back
+  slider = (slider + width - need(slider)).clamp(shortest, longest);
+  return (shown: shown, slider: slider);
 }
 
 /// The player bar's song and artist: links like every other name (see NameLink).
@@ -878,7 +1135,8 @@ SliderThemeData _barSlider(BuildContext context) {
 
 /// Encore's own volume (the "Encore" stream in KDE's volume applet); scroll on it to change it.
 class _Volume extends StatefulWidget {
-  const _Volume();
+  const _Volume({this.width = 110});
+  final double width; // the slider's (shorter in a narrow window)
   @override
   State<_Volume> createState() => _VolumeState();
 }
@@ -933,7 +1191,7 @@ class _VolumeState extends State<_Volume> {
             },
           ),
           SizedBox(
-            width: 110,
+            width: widget.width,
             child: SliderTheme(
               data: _barSlider(context),
               child: Semantics(label: 'Volume', child: Slider(value: _v, onChanged: _set)),
@@ -1010,7 +1268,8 @@ class _TopBarState extends State<_TopBar> {
             onPressed: widget.canForward ? widget.onForward : null,
           ),
           const SizedBox(width: 8),
-          ConstrainedBox(
+          // (flexible: in the narrowest window the box is shorter instead of running past the pane's edge)
+          Flexible(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: SizedBox(
               height: 40,
@@ -1058,7 +1317,7 @@ class _TopBarState extends State<_TopBar> {
                 ),
               ),
             ),
-          ),
+          )),
         ],
       ),
     );
