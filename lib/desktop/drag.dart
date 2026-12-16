@@ -116,6 +116,9 @@ Future<void> dropOnLiked(BuildContext context, WidgetRef ref, List<Song> songs) 
 
 /// Dropped on the queue: they play after everything else.
 Future<void> dropOnQueue(BuildContext context, List<Song> songs) async {
-  await audioHandler.addLast(songs.where((s) => !s.isLookup).toList());
-  if (context.mounted) toast(context, 'Added ${SongDrag(songs).label} to the queue');
+  // (only what the queue takes: not songs you don't have, nor, offline, songs that aren't downloaded)
+  final add = songs.where((s) => !s.isLookup && audioHandler.usable(s)).toList();
+  if (add.isEmpty) return;
+  await audioHandler.addLast(add);
+  if (context.mounted) toast(context, 'Added ${SongDrag(add).label} to the queue');
 }
