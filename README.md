@@ -116,6 +116,13 @@ the setup program.
   songs and pins; a resizable side panel for the queue or lyrics; a player bar with volume along the bottom;
   right-click for the menus a long-press opens on the phone. Above the page: back and forward, the search box
   in the middle, and a bell that lists new releases from artists you follow and new podcast episodes.
+- The sidebar folds to a strip of icons and playlist covers, each named when the mouse is on it: the « button
+  beside "Encore", Ctrl+B, or its edge dragged narrow. The page gets the room, and the app remembers it.
+- Right click a song anywhere (a row in any list, a search result, the playing song's cover or name in the
+  player bar, the Now playing panel and the full-screen player) for its menu at the pointer: song radio, play
+  next, add to queue, mixes; favourites, rating, add to playlist, download; go to album or artist, share;
+  don't suggest; details. One short line a row (what a row does is shown when the mouse rests on it), and
+  "Add to playlist ›" opens your playlists as a second menu, with a box to find one when there are many.
 - The full-screen player (Ctrl+P) is laid out for a window: the cover and the controls side by side, and the
   song's sound wave drawn as it plays (Settings › Desktop switches the wave, and the measuring behind it, off).
 - Plasma's media controls, the lock screen, the keyboard's media keys and KDE Connect control Encore (MPRIS).
@@ -135,7 +142,8 @@ the setup program.
   `sudo firewall-cmd --add-port=4547/tcp`, add `--permanent` to keep it).
 - Keyboard: Space play / pause, Ctrl+→ / Ctrl+← next / previous, Shift+→ / Shift+← 10 seconds, Ctrl+↑ / Ctrl+↓
   volume, Ctrl+F search, Ctrl+L like, Ctrl+S shuffle, Ctrl+R repeat, Ctrl+P full-screen player, Ctrl+Shift+Q
-  queue, Ctrl+Shift+L lyrics, Ctrl+Shift+R song radio, Ctrl+D devices, Alt+← back, Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
+  queue, Ctrl+Shift+L lyrics, Ctrl+Shift+R song radio, Ctrl+B fold the sidebar, Ctrl+D devices, Alt+← back,
+  Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
   (Settings › Desktop › Keyboard shortcuts).
 - Windows: the same app, with the window, tray, media controls, notifications, sound settings and "Start when
   you log in" done the Windows way. The output-device picker lists Windows' devices.

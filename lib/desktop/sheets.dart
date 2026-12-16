@@ -1,15 +1,18 @@
+import 'package:flutter/gestures.dart' show GestureBinding, PointerDownEvent, PointerEvent;
+import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:encore_core/core/appearance.dart';
 import 'package:encore_core/ui/sheets.dart';
 
 /// The desktop's menus and panels (see showAppSheet): a song's, an album's, an episode's or a station's menu
-/// opens where you clicked, as a compact menu; the phone's other bottom sheets (add to playlist, devices,
-/// sound, Jam…) open as a dialog in the middle of the window.
+/// opens where you clicked, as a compact menu, and so do the playlists of "Add to playlist"; the phone's other
+/// bottom sheets (devices, sound, Jam…) open as a dialog in the middle of the window.
 
-/// Where and when the mouse last went down (the right click, or the ⋯ button, that opened a menu).
+/// Where and when the mouse last went down (the right click, or the ⋯ button, that opened a menu; inside a menu
+/// too, on a row that opens another), and when a key last did.
 Offset? _pointer;
-DateTime _pointerAt = DateTime(0);
+DateTime _pointerAt = DateTime(0), _keyAt = DateTime(0);
 
 /// Put round the window once: notes where clicks happen, and takes over showAppSheet.
 class DesktopSheets extends StatefulWidget {
@@ -24,22 +27,42 @@ class _DesktopSheetsState extends State<DesktopSheets> {
   void initState() {
     super.initState();
     sheetOpener = openDesktopSheet;
+    HardwareKeyboard.instance.addHandler(_onKey);
+    // every click in the window, the ones on a menu included (menus are above this widget, so a Listener here
+    // wouldn't see them)
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: (e) {
-      _pointer = e.position;
-      _pointerAt = DateTime.now();
-    },
-    child: widget.child,
-  );
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent e) {
+    if (e is KeyDownEvent) _keyAt = DateTime.now();
+    return false; // only noted: the key goes on to whoever it was for
+  }
+
+  void _onPointer(PointerEvent e) {
+    if (e is! PointerDownEvent) return;
+    _pointer = e.position;
+    _pointerAt = DateTime.now();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Where a menu opens: at the click that opened it; opened from the keyboard, under the focused button.
 Offset? _menuAnchor() {
-  if (DateTime.now().difference(_pointerAt) < const Duration(seconds: 1)) return _pointer;
+  final since = DateTime.now().difference(_pointerAt);
+  // a menu that follows a click after a wait (the playlists of "Add to playlist ›", once the server has listed
+  // them) still opens at that click, unless a key was pressed since
+  if (since < const Duration(seconds: 1) || (since < const Duration(seconds: 8) && _keyAt.isBefore(_pointerAt))) {
+    return _pointer;
+  }
   final box = FocusManager.instance.primaryFocus?.context?.findRenderObject();
   if (box is RenderBox && box.attached && box.hasSize) return box.localToGlobal(box.size.bottomLeft(Offset.zero));
   return null; // the middle of the window
