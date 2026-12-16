@@ -5,12 +5,16 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:encore_core/data/artist_extra.dart';
+import 'package:encore_core/data/library.dart' show repoProvider;
 import 'package:encore_core/data/models.dart';
 import 'package:encore_core/data/share_links.dart';
 import 'package:encore_core/playback/handler.dart';
 import 'package:encore_core/ui/actions.dart';
 import 'package:encore_core/ui/state.dart';
+import 'package:encore_core/ui/screens/radio.dart' show openSongRadio;
 import 'package:encore_core/ui/widgets.dart';
+
+import 'song_radio.dart';
 
 /// The desktop's "Now playing" panel (like Spotify's): where the music comes from, a big cover, the song
 /// and artist, about the artist, what's up next, and the song's details. It sits beside the page, in the
@@ -35,6 +39,8 @@ class NowPlayingPanel extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final source = sourceOf(audioHandler.playContext);
+    final radio = audioHandler.radioSeed; // a song radio plays: the header says so, and opens its page
+    final radioSong = radioSongNow(online: ref.watch(repoProvider).online);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -50,7 +56,13 @@ class NowPlayingPanel extends ConsumerWidget {
               ),
               Expanded(
                 child: Center(
-                  child: source == null
+                  child: radio != null
+                      ? NameLink(
+                          'Song radio · ${radio.title}',
+                          onTap: () => openSongRadio(context, radio),
+                          style: t.titleSmall,
+                        )
+                      : source == null
                       ? Text('Now playing', style: t.titleSmall)
                       : NameLink(source.$1, to: source.$2, style: t.titleSmall),
                 ),
@@ -135,6 +147,7 @@ class NowPlayingPanel extends ConsumerWidget {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         ActionChip(
                           avatar: const Icon(Icons.lyrics_outlined, size: 18),
@@ -146,6 +159,15 @@ class NowPlayingPanel extends ConsumerWidget {
                           label: const Text('Queue'),
                           onPressed: onQueue,
                         ),
+                        if (radioSong != null)
+                          ActionChip(
+                            avatar: Icon(Icons.radio_rounded, size: 18, color: radio != null ? cs.primary : null),
+                            label: const Text('Song radio'),
+                            tooltip: radio != null
+                                ? 'Show this radio'
+                                : 'This song, then songs that sound like it, without end',
+                            onPressed: () => openRadioNow(context, ref),
+                          ),
                       ],
                     ),
                     if (song != null && song.artistId.isNotEmpty && !isPodcastId(song.id)) ...[

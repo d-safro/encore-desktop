@@ -43,6 +43,9 @@ final desktopShortcuts = <DesktopShortcut>[
   const DesktopShortcut('nowPlaying', 'Ctrl+Shift+N', 'Show / hide Now playing', [
     SingleActivator(LogicalKeyboardKey.keyN, control: _c, shift: true),
   ], whileTyping: true),
+  const DesktopShortcut('radio', 'Ctrl+Shift+R', 'Song radio from the playing song', [
+    SingleActivator(LogicalKeyboardKey.keyR, control: _c, shift: true),
+  ], whileTyping: true),
   const DesktopShortcut('devices', 'Ctrl+D', 'Your devices', [SingleActivator(LogicalKeyboardKey.keyD, control: _c)], whileTyping: true),
   const DesktopShortcut('goBack', 'Alt+← or Esc', 'Go back', [
     SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true),

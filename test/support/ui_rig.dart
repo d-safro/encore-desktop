@@ -77,6 +77,16 @@ class _Handler extends EncoreAudioHandler {
   @override
   Future<void> skipBy(Duration by) async => skipsAsked.add(by);
 
+  // a song radio: the queue stays, and says it's that song's radio (or the server has no songs like it)
+  @override
+  Future<bool> songRadio(Song seed) async {
+    radiosAsked.add(seed.id);
+    if (!radioFindsSongs) return false;
+    radioSeed = seed;
+    queue.add([...queue.value]); // (a new list, as the real player sends: the same one is no news)
+    return true;
+  }
+
   void announce() {
     if (fake.isEmpty) return;
     MediaItem item(Song s) => MediaItem(id: s.id, title: s.title, artist: s.artist, duration: const Duration(minutes: 3));
@@ -88,6 +98,11 @@ class _Handler extends EncoreAudioHandler {
 
 /// The skips back / forward the pretend player was asked for (cleared by each pumpDesktop).
 final skipsAsked = <Duration>[];
+
+/// The songs the pretend player was asked to start a radio from (cleared by each pumpDesktop), and whether the
+/// server has songs like them (set back to true by each pumpDesktop).
+final radiosAsked = <String>[];
+var radioFindsSongs = true;
 
 bool _ready = false;
 
@@ -131,6 +146,8 @@ Future<GoRouter> pumpDesktop(
   });
   prefs = await SharedPreferences.getInstance();
   skipsAsked.clear();
+  radiosAsked.clear();
+  radioFindsSongs = true;
   serverMode = server;
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;

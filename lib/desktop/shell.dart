@@ -36,6 +36,7 @@ import 'focus_ring.dart';
 import 'now_playing.dart';
 import 'sheets.dart';
 import 'shortcuts.dart';
+import 'song_radio.dart';
 
 /// The desktop window: a sidebar (sections, your library and pins), the page, an optional side panel (queue
 /// or lyrics), and a player bar along the bottom. Built for a wide, resizable window and a mouse and keyboard;
@@ -218,6 +219,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         _show(SidePanel.nowPlaying);
       case 'devices':
         showDevicesSheet(context);
+      case 'radio':
+        openRadioNow(context, ref);
       case 'goBack':
         back();
       case 'goForward':
@@ -735,6 +738,9 @@ class PlayerBar extends ConsumerWidget {
     final repeat = st?.repeatMode ?? AudioServiceRepeatMode.none;
     Color on(bool v) => v ? cs.primary : cs.onSurfaceVariant;
     final skip = skipShownFor(ref.watch(settingsProvider), item.id);
+    // song radio from what's playing (lit while a radio plays: then it opens that radio's page)
+    ref.watch(queueProvider);
+    final radio = radioSongNow(online: ref.watch(repoProvider).online);
     return SizedBox(
       height: 84,
       child: Padding(
@@ -918,6 +924,15 @@ class PlayerBar extends ConsumerWidget {
                       () => onPanel(SidePanel.queue),
                       on: panel == SidePanel.queue,
                     ),
+                    if (radio != null)
+                      _BarAction(
+                        'radio',
+                        audioHandler.radioSeed == null ? 'Song radio' : 'Song radio · ${radio.title}',
+                        'Ctrl+Shift+R',
+                        Icons.radio_rounded,
+                        () => openRadioNow(context, ref),
+                        on: audioHandler.radioSeed != null,
+                      ),
                     _BarAction(
                       'devices',
                       info == null ? 'Your devices' : 'Playing on ${info.name}',
@@ -1062,11 +1077,12 @@ const barAction = 36.0;
 
 /// Which of the player bar's right-hand buttons ([ids], in the order shown) fit in [width] beside the volume,
 /// and how long the volume slider is. The slider gives up some length first; then buttons move to a ⋯ menu,
-/// the least needed first (the full-screen player is also a click on the cover; the queue goes last and stays).
+/// the least needed first (the full-screen player is also a click on the cover, song radio is in every song's
+/// menu; the queue goes last and stays).
 /// [fixed] is what's always there: the mute button, and the private session's badge when it's on.
 ({Set<String> shown, double slider}) barActionsFit(double width, List<String> ids, {double fixed = barAction}) {
   const button = barAction, longest = 110.0, shortest = 64.0;
-  const leaving = ['player', 'sound', 'devices', 'nowPlaying', 'lyrics'];
+  const leaving = ['player', 'sound', 'radio', 'devices', 'nowPlaying', 'lyrics'];
   final shown = {...ids};
   double need(double slider) => fixed + slider + shown.length * button + (shown.length < ids.length ? button : 0);
   var slider = (longest - (need(longest) - width)).clamp(shortest, longest);
