@@ -124,10 +124,22 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   void back() {
     if (!canBack) return;
     _byHistory = _goingBack = true;
-    _forward.add(widget.location);
+    final from = widget.location;
+    _forward.add(from);
     if (context.canPop()) {
       context.pop();
-      if (_visited.isNotEmpty) _visited.removeLast();
+      final before = _visited.isNotEmpty ? _visited.removeLast() : null;
+      // the page under it was the same page (opened twice: a click on the playing song's album while on that
+      // album, Ctrl+, in Settings): the window shows what it did, so that wasn't a step back. Left at that, the
+      // next page you opened counted as this Back's (never one to go back to, and Forward kept its old pages).
+      // The step is taken back, and Back goes on to the page before.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_goingBack || widget.location != from) return;
+        _byHistory = _goingBack = false;
+        if (_forward.isNotEmpty) _forward.removeLast();
+        if (before != null) _visited.add(before);
+        back();
+      });
     } else {
       context.go(_visited.removeLast());
     }
@@ -142,9 +154,15 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 
   void _show(SidePanel p) {
-    // a window too narrow for a panel: Now playing is the full-screen player instead
+    // a window too narrow for a panel: the queue opens as its own page, Now playing and the lyrics as the
+    // full-screen player (its lyrics button is one click away). The buttons did nothing there, the queue's too,
+    // the one button that stays on the bar in the narrowest window
     if (!_panelFits && p != SidePanel.none) {
-      if (p == SidePanel.nowPlaying && audioHandler.mediaItem.value != null) context.push('/player');
+      if (p == SidePanel.queue) {
+        context.push('/queue');
+      } else if (audioHandler.mediaItem.value != null) {
+        context.push('/player');
+      }
       return;
     }
     setState(() => _shown = _shown == p ? SidePanel.none : p);
@@ -294,7 +312,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               ),
             ),
             ?widget.banner,
-            if (hasSong) PlayerBar(panel: _shown, onPanel: _show),
+            // (a panel the window has no room for isn't open: its button isn't lit)
+            if (hasSong) PlayerBar(panel: _panelFits ? _shown : SidePanel.none, onPanel: _show),
           ],
         ),
       ))),
