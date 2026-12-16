@@ -101,6 +101,10 @@ class MpvSound extends core.DesktopSound {
   (String, String) output() => sound.desktopOutput();
   @override
   Future<void> openSettings(String which) => sound.openKdeSettings(which);
+  @override
+  bool get measuresLevel => sound.soundWave;
+  @override
+  Future<(double, double)?> level() => sound.desktopLevel();
 }
 
 /// The desktop updating itself: the archive swapped in place (a copy in your home folder), or the Windows

@@ -34,8 +34,8 @@ dependencies:
   encore_core:
     git:
       url: https://github.com/d-safro/encore-core.git
-      # song radio's desktop page (d-safro/encore-core#4), until encore_core's next release tag has it
-      ref: 8aa2a983a2386913bec6a9b68b8b736bc70771b8
+      # encore_core's main with every pull request of this round merged, until v1.18.0 is tagged
+      ref: bdad43af721851e06179061cf09391a9822785d8
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8

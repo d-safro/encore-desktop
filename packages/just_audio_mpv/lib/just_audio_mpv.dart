@@ -64,6 +64,27 @@ class JustAudioMpv extends JustAudioPlatform {
     await Future.wait(_players.values.map((p) => p.applyFilters()));
   }
 
+  static bool _meterOn = true;
+
+  /// Whether the players measure how loud the sound is (see [level]).
+  static bool get meter => _meterOn;
+  static Future<void> setMeter(bool on) async {
+    if (on == _meterOn) return;
+    _meterOn = on;
+    await Future.wait(_players.values.map((p) => p.applyFilters()));
+  }
+
+  /// (peak, average) in dB below full scale of what's playing right now: the loudest of the players that are
+  /// playing (during a crossfade there are two). Null when nothing plays or nothing is measured.
+  static Future<(double, double)?> level() async {
+    (double, double)? loudest;
+    for (final p in _players.values.toList()) {
+      final l = await p.level();
+      if (l != null && (loudest == null || l.$1 > loudest.$1)) loudest = l;
+    }
+    return loudest;
+  }
+
   /// The app's own volume (0..1), on top of each player's volume.
   static double get masterVolume => _master;
   static Future<void> setMasterVolume(double v) async {

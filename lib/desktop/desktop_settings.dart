@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'local_folders_settings.dart';
 
+import '../playback/desktop_audio.dart' show soundWave, setSoundWave;
 import 'desktop.dart';
 import 'shortcuts.dart';
 import 'updater.dart' show inFlatpak;
@@ -104,6 +105,16 @@ class _DesktopSettingsState extends ConsumerState<DesktopSettings> {
           value: songNotifications,
           onChanged: (v) async {
             await setSongNotifications(v);
+            setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.graphic_eq_rounded),
+          title: const Text('Sound wave in the full-screen player'),
+          subtitle: const Text('Draws how loud the song is as it plays. Off: the sound isn\'t measured at all'),
+          value: soundWave,
+          onChanged: (v) async {
+            await setSoundWave(v);
             setState(() {});
           },
         ),

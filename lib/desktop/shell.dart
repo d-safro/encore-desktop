@@ -33,6 +33,7 @@ import 'package:encore_core/ui/widgets.dart';
 import 'desktop.dart';
 import 'drag.dart';
 import 'focus_ring.dart';
+import 'notifications.dart';
 import 'now_playing.dart';
 import 'sheets.dart';
 import 'shortcuts.dart';
@@ -1238,7 +1239,11 @@ class _VolumeState extends State<_Volume> {
   }
 }
 
-/// Above the page: back and forward, and a search box (Enter searches; Ctrl+F jumps here).
+/// How wide each end of the top bar is: back and forward on the left, the bell on the right.
+const topBarSide = 104.0;
+
+/// Above the page: back and forward, a search box in the middle (Enter searches; Ctrl+F jumps here), and the
+/// notifications bell.
 class _TopBar extends StatefulWidget {
   const _TopBar({
     required this.canBack,
@@ -1292,20 +1297,27 @@ class _TopBarState extends State<_TopBar> {
       padding: const EdgeInsets.fromLTRB(8, 8, 12, 0),
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'Back (Alt+←)',
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-            onPressed: widget.canBack ? widget.onBack : null,
+          // as wide as the bell's side on the right, so the search box between them sits in the pane's middle
+          SizedBox(
+            width: topBarSide,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back (Alt+←)',
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+                  onPressed: widget.canBack ? widget.onBack : null,
+                ),
+                IconButton(
+                  tooltip: 'Forward (Alt+→)',
+                  icon: const Icon(Icons.arrow_forward_ios_rounded, size: 18),
+                  onPressed: widget.canForward ? widget.onForward : null,
+                ),
+              ],
+            ),
           ),
-          IconButton(
-            tooltip: 'Forward (Alt+→)',
-            icon: const Icon(Icons.arrow_forward_ios_rounded, size: 18),
-            onPressed: widget.canForward ? widget.onForward : null,
-          ),
-          const SizedBox(width: 8),
-          // (flexible: in the narrowest window the box is shorter instead of running past the pane's edge)
-          Flexible(child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+          // (in the narrowest window the box is shorter instead of running past the pane's edge)
+          Expanded(child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
             child: SizedBox(
               height: 40,
               child: ListenableBuilder(
@@ -1352,7 +1364,11 @@ class _TopBarState extends State<_TopBar> {
                 ),
               ),
             ),
-          )),
+          ))),
+          const SizedBox(
+            width: topBarSide,
+            child: Align(alignment: Alignment.centerRight, child: NotificationsButton()),
+          ),
         ],
       ),
     );
