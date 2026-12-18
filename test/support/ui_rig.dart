@@ -112,10 +112,8 @@ Future<void> setUpRig() async {
   if (_ready) return;
   _ready = true;
   // the app's typeface, so text has its real size (the test font's is different and overflows the player bar)
-  final inter = FontLoader('Inter');
-  for (final w in [400, 500, 600, 700]) {
-    inter.addFont(Future.value(ByteData.view(File('assets/fonts/Inter-$w.ttf').readAsBytesSync().buffer)));
-  }
+  final inter = FontLoader('Inter')
+    ..addFont(Future.value(ByteData.view(File('assets/fonts/Inter.ttf').readAsBytesSync().buffer)));
   await inter.load();
   final tmp = await Directory.systemTemp.createTemp('encore-ui-test');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(

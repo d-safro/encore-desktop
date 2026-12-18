@@ -105,16 +105,12 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  # One variable font for Regular to Bold (its weight axis, 400 to 700, follows a style's fontWeight), a third the
+  # size of the four files it replaced. Made by the phone app's tools/fonts/make-variable.py.
   fonts:
     - family: Inter
       fonts:
-        - asset: assets/fonts/Inter-400.ttf
-        - asset: assets/fonts/Inter-500.ttf
-          weight: 500
-        - asset: assets/fonts/Inter-600.ttf
-          weight: 600
-        - asset: assets/fonts/Inter-700.ttf
-          weight: 700
+        - asset: assets/fonts/Inter.ttf
 
   assets:
     - assets/icons/
