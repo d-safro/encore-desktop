@@ -7,6 +7,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' show Offset, Rect, Size, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:just_audio_mpv/just_audio_mpv.dart';
@@ -285,12 +286,41 @@ bool appIconInstalled([List<String>? dirs]) {
   return false;
 }
 
+/// An earlier run's copy of the icon (below) follows the logo when it changes: the copies in [dataHome] that
+/// differ from the ones in [assets] are replaced. Icons an installer put there are left alone (install.sh
+/// replaces its own, and it alone leaves a scalable one beside them). True when something was replaced.
+bool refreshOwnAppIcon(String assets, String dataHome) {
+  final theme = p.join(dataHome, 'icons', 'hicolor');
+  if (File(p.join(theme, 'scalable', 'apps', '$appIconName.svg')).existsSync()) return false;
+  var replaced = false;
+  try {
+    for (final size in const [64, 256]) {
+      final mine = File(p.join(theme, '${size}x$size', 'apps', '$appIconName.png'));
+      final now = File(p.join(assets, 'logo-$size.png'));
+      if (!mine.existsSync() || !now.existsSync()) continue;
+      final bytes = now.readAsBytesSync();
+      if (listEquals(mine.readAsBytesSync(), bytes)) continue;
+      mine.writeAsBytesSync(bytes);
+      replaced = true;
+    }
+    if (replaced) {
+      // the desktop looks at the icon folder's date to know its pictures changed
+      File(p.join(theme, '.encore-icon')).writeAsBytesSync(const []);
+      File(p.join(theme, '.encore-icon')).deleteSync();
+    }
+  } catch (_) {}
+  return replaced;
+}
+
 /// The icon's name for the tray and windows. A build run straight from its folder has no installed icon:
 /// then the logo goes into your own icon folder (~/.local/share/icons), as an installer would put it.
 Future<String> ensureAppIcon() async {
   if (Platform.isWindows) return appIconName; // Windows takes the icon from encore.exe
-  if (appIconInstalled()) return appIconName;
   final assets = p.join(p.dirname(Platform.resolvedExecutable), 'data', 'flutter_assets', 'assets', 'icons');
+  if (appIconInstalled()) {
+    refreshOwnAppIcon(assets, _dataHome());
+    return appIconName;
+  }
   try {
     for (final size in const [64, 256]) {
       final dir = Directory(p.join(_dataHome(), 'icons', 'hicolor', '${size}x$size', 'apps'));

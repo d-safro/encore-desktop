@@ -275,6 +275,36 @@ void main() {
       tmp.deleteSync(recursive: true);
     });
 
+    test("an earlier run's copy of the icon follows the logo; an installer's icons are left alone", () {
+      final tmp = Directory.systemTemp.createTempSync('encore-icons');
+      final assets = Directory('${tmp.path}/assets')..createSync();
+      for (final size in [64, 256]) {
+        File('${assets.path}/logo-$size.png').writeAsStringSync('new $size');
+      }
+      File at(String home, String dir, [String ext = 'png']) =>
+          File('${tmp.path}/$home/icons/hicolor/$dir/apps/dev.safro.encore.$ext')..createSync(recursive: true);
+
+      // run from its folder before: Encore's own copies, of the old logo
+      at('run', '64x64').writeAsStringSync('old 64');
+      at('run', '256x256').writeAsStringSync('old 256');
+      expect(refreshOwnAppIcon(assets.path, '${tmp.path}/run'), isTrue);
+      expect(at('run', '64x64').readAsStringSync(), 'new 64');
+      expect(at('run', '256x256').readAsStringSync(), 'new 256');
+      expect(Directory('${tmp.path}/run/icons/hicolor').listSync().whereType<File>(), isEmpty);
+      expect(refreshOwnAppIcon(assets.path, '${tmp.path}/run'), isFalse); // nothing left to do
+
+      // install.sh's icons (it leaves a scalable one too) are its own to replace
+      at('installed', '64x64').writeAsStringSync('old 64');
+      at('installed', 'scalable', 'svg').writeAsStringSync('<svg/>');
+      expect(refreshOwnAppIcon(assets.path, '${tmp.path}/installed'), isFalse);
+      expect(at('installed', '64x64').readAsStringSync(), 'old 64');
+
+      // no icons of its own (a package's are with the system's): nothing is made
+      expect(refreshOwnAppIcon(assets.path, '${tmp.path}/none'), isFalse);
+      expect(Directory('${tmp.path}/none').existsSync(), isFalse);
+      tmp.deleteSync(recursive: true);
+    });
+
     test('names link to the right pages', () {
       const song = Song(id: 's1', title: 'T', album: 'A', albumId: 'al1', artist: 'X', artistId: 'ar1');
       expect(NameLink.albumOf(song), '/album/al1');
