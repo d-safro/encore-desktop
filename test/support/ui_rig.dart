@@ -40,7 +40,21 @@ const _creds = Credentials('https://music.example.test', 'demo', 'demo');
 class _Account extends AccountNotifier {
   @override
   Future<Credentials?> build() async => _creds;
+
+  // a switch is noted and the account changes; the library, downloads and queue stay the rig's
+  @override
+  Future<void> switchTo(SavedAccount a, {Future<void> Function()? beforeSwitch}) async {
+    switchesAsked.add(a.user);
+    await beforeSwitch?.call();
+    state = AsyncData(a.creds);
+  }
 }
+
+/// The accounts the switcher was asked to switch to (usernames; cleared by each pumpDesktop).
+final switchesAsked = <String>[];
+
+/// The pretend password store (the real keyring is never touched): what pumpDesktop's [accounts] saved.
+final keyringStore = <String, String>{};
 
 class _Downloads extends DownloadsNotifier {
   @override
@@ -87,6 +101,11 @@ class _Handler extends EncoreAudioHandler {
     return true;
   }
 
+  @override
+  Future<void> leaveServer() async {}
+  @override
+  Future<void> enterServer() async {}
+
   void announce() {
     if (fake.isEmpty) return;
     MediaItem item(Song s) => MediaItem(id: s.id, title: s.title, artist: s.artist, duration: const Duration(minutes: 3));
@@ -120,6 +139,28 @@ Future<void> setUpRig() async {
     const MethodChannel('plugins.flutter.io/path_provider'),
     (call) async => tmp.path,
   );
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+    (call) async {
+      final args = (call.arguments as Map?) ?? const {};
+      final key = args['key'] as String?;
+      switch (call.method) {
+        case 'read':
+          return keyringStore[key];
+        case 'write':
+          keyringStore[key!] = args['value'] as String;
+        case 'delete':
+          keyringStore.remove(key);
+        case 'deleteAll':
+          keyringStore.clear();
+        case 'readAll':
+          return keyringStore;
+        case 'containsKey':
+          return keyringStore.containsKey(key);
+      }
+      return null;
+    },
+  );
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfiNoIsolate;
   await databaseFactory.setDatabasesPath(tmp.path);
@@ -136,7 +177,23 @@ Future<GoRouter> pumpDesktop(
   String server = 'normal',
   bool playing = true,
   Map<String, Object> extraPrefs = const {},
+  List<(String server, String user)> accounts = const [],
+  ({String displayName, String avatar})? profile,
 }) async {
+  // the accounts saved here: demo on the rig's server (in use), and [accounts] after it
+  keyringStore
+    ..clear()
+    ..addAll({
+      'server': _creds.base,
+      'user': _creds.username,
+      'pass': _creds.password,
+      'accounts': jsonEncode([
+        {'server': _creds.base, 'user': _creds.username, 'pass': _creds.password, 'db': 'encore.db'},
+        for (final (server, user) in accounts) {'server': server, 'user': user, 'pass': 'pw-$user', 'db': 'encore-$user.db'},
+      ]),
+    });
+  switchesAsked.clear();
+  serverProfile = profile;
   SharedPreferences.setMockInitialValues({
     'connectDevices': false,
     'settings': jsonEncode({...const Settings().toJson(), 'appTheme': theme}),

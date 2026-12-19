@@ -50,7 +50,7 @@ class DesktopHost extends core.EncoreHost {
 
   @override
   Future<void> afterPlayer(AudioHandler handler, ProviderContainer container) async {
-    unawaited(desktop.startTray(handler));
+    unawaited(desktop.startTray(handler, container));
     desktop.beforeQuit = () => container.read(devicesProvider.notifier).bye();
   }
 
