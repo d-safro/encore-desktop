@@ -312,12 +312,47 @@ bool refreshOwnAppIcon(String assets, String dataHome) {
   return replaced;
 }
 
+/// Once a package has put the icon with the system's (an RPM, a .deb, the Arch package or the Flatpak), the
+/// copies an earlier run straight from the build folder left in [dataHome] are removed: your own icon folder
+/// comes first, so a leftover copy hid the package's icon (it kept the old logo after 1.28.0 until Encore
+/// was opened once). Icons that install.sh put there (it alone leaves a scalable one) are left alone. True
+/// when something was removed.
+bool removeOwnAppIconCopies(String dataHome) {
+  final theme = p.join(dataHome, 'icons', 'hicolor');
+  if (File(p.join(theme, 'scalable', 'apps', '$appIconName.svg')).existsSync()) return false;
+  var removed = false;
+  try {
+    for (final size in const [64, 256]) {
+      final mine = File(p.join(theme, '${size}x$size', 'apps', '$appIconName.png'));
+      if (!mine.existsSync()) continue;
+      mine.deleteSync();
+      removed = true;
+    }
+    if (removed) {
+      // the desktop looks at the icon folder's date to know its pictures changed
+      File(p.join(theme, '.encore-icon')).writeAsBytesSync(const []);
+      File(p.join(theme, '.encore-icon')).deleteSync();
+    }
+  } catch (_) {}
+  return removed;
+}
+
+/// The icon folders other than your own: where packages put the icon.
+List<String> _systemDataDirs() {
+  final home = p.normalize(_dataHome());
+  return _dataDirs().skip(1).where((d) => p.normalize(d) != home).toList();
+}
+
 /// The icon's name for the tray and windows. A build run straight from its folder has no installed icon:
 /// then the logo goes into your own icon folder (~/.local/share/icons), as an installer would put it.
 Future<String> ensureAppIcon() async {
   if (Platform.isWindows) return appIconName; // Windows takes the icon from encore.exe
   final assets = p.join(p.dirname(Platform.resolvedExecutable), 'data', 'flutter_assets', 'assets', 'icons');
-  if (appIconInstalled()) {
+  if (appIconInstalled(_systemDataDirs())) {
+    removeOwnAppIconCopies(_dataHome());
+    return appIconName;
+  }
+  if (appIconInstalled([_dataHome()])) {
     refreshOwnAppIcon(assets, _dataHome());
     return appIconName;
   }
