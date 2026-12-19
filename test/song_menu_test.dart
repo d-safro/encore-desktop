@@ -50,8 +50,8 @@ void main() {
       await pumpDesktop(t, '/playlist/pl2');
       await _rightClick(t, find.byType(SongTile).at(2));
       const rows = [
-        'Song radio', 'Play next', 'Add to queue', 'Instant mix', 'Mix to another song…', //
-        'Add to favourites', 'Rate', 'Add to playlist', 'Download for offline', //
+        'Song radio', 'Play next', 'Add to queue', 'Mix to another song…', //
+        'Like', 'Rate', 'Add to playlist', 'Download for offline', //
         'Go to album', 'Go to artist', 'Share', //
         'Don\'t suggest this song', 'Details',
       ];
@@ -64,10 +64,13 @@ void main() {
         expect(box.height, lessThanOrEqualTo(42), reason: '$name is one line');
         last = box.top;
       }
+      // Song radio is the one way to "songs like this" (no Instant mix), and the heart row says Like, as hearts do
+      expect(_row('Instant mix'), findsNothing);
+      expect(_row('Add to favourites'), findsNothing);
       // lines between the groups: play | keep | go to | suggestions | details
       expect(find.byType(MenuDivider), findsNWidgets(4));
       for (final (above, below) in [
-        ('Mix to another song…', 'Add to favourites'),
+        ('Mix to another song…', 'Like'),
         ('Download for offline', 'Go to album'),
         ('Share', 'Don\'t suggest this song'),
       ]) {
@@ -131,11 +134,15 @@ void main() {
   });
 
   group('a right click on the playing song opens its menu', () {
-    /// The menu is the playing song's: its name on top, and the rows asked for.
+    /// The menu is the playing song's: its name on top, and the rows asked for. No Play next / Add to queue:
+    /// the song is already playing.
     void isPlayingMenu(WidgetTester t) {
       expect(find.descendant(of: _menu, matching: find.text(playing.title)), findsOneWidget);
-      for (final name in ['Add to queue', 'Song radio', 'Add to playlist', 'Go to album']) {
+      for (final name in ['Song radio', 'Add to playlist', 'Go to album']) {
         expect(_row(name), findsOneWidget, reason: name);
+      }
+      for (final name in ['Play next', 'Add to queue']) {
+        expect(_row(name), findsNothing, reason: name);
       }
     }
 

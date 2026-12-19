@@ -15,6 +15,7 @@ import 'package:encore/desktop/focus_ring.dart';
 import 'package:encore/desktop/sheets.dart' show MenuLayout;
 import 'package:encore/desktop/shell.dart' show windowBackground;
 import 'package:encore_core/ui/actions.dart' show PlaylistPickMenu;
+import 'package:encore_core/ui/screens/home.dart' show HomeScreen;
 import 'package:encore_core/ui/sheets.dart';
 import 'package:encore_core/ui/widgets.dart';
 
@@ -451,7 +452,7 @@ void main() {
   testWidgets('Home: the shortcuts are tiles in one row, not pills, with their full names for a screen reader', (t) async {
     final sem = t.ensureSemantics();
     await pumpDesktop(t, '/home');
-    const labels = ['Shuffle all', 'Liked songs', 'Made for you', 'Your stats', 'Ensemble', 'Continue here'];
+    const labels = ['Shuffle all', 'Liked songs', 'Made for you', 'Your listening', 'Ensemble', 'Continue here'];
     // a row as wide as their labels (a grid of its own didn't line up with the album tiles under it)
     final grid = find.ancestor(of: find.text('Shuffle all'), matching: find.byType(Wrap)).first;
     Finder tileOf(String l) =>
@@ -466,6 +467,9 @@ void main() {
     expect(t.getSize(tile).height, greaterThanOrEqualTo(48));
     final radius = t.widget<Material>(tile).borderRadius!.resolve(TextDirection.ltr).topLeft.x;
     expect(radius, lessThan(t.getSize(tile).height / 2));
+    // Settings and Downloads are in the sidebar, so Home has no buttons of its own for them
+    expect(find.descendant(of: find.byType(HomeScreen), matching: find.byIcon(Icons.settings_outlined)), findsNothing);
+    expect(find.descendant(of: find.byType(HomeScreen), matching: find.byIcon(Icons.download_done_rounded)), findsNothing);
     sem.dispose();
   });
 
