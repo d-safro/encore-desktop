@@ -115,7 +115,9 @@ the setup program.
 - Every page from the phone, in a window made for a mouse and keyboard: a sidebar with your sections, liked
   songs and pins; a resizable side panel for the queue or lyrics; a player bar with volume along the bottom;
   right-click for the menus a long-press opens on the phone. Above the page: back and forward, the search box
-  in the middle, and a bell that lists new releases from artists you follow and new podcast episodes.
+  in the middle, your picture, and a bell that lists new releases from artists you follow and new podcast
+  episodes. Click your picture to switch to another account saved on this computer, add one, or open your
+  account page (your picture, name and password).
 - The sidebar folds to a strip of icons and playlist covers, each named when the mouse is on it: the « button
   beside "Encore", Ctrl+B, or its edge dragged narrow. The page gets the room, and the app remembers it.
 - Signed in to Audiobookshelf (Settings › Audiobooks), the sidebar has Audiobooks under Podcasts: click it for
@@ -129,7 +131,8 @@ the setup program.
   song's sound wave drawn as it plays (Settings › Desktop switches the wave, and the measuring behind it, off).
 - Plasma's media controls, the lock screen, the keyboard's media keys and KDE Connect control Encore (MPRIS).
   On Windows: the media flyout by the volume, the lock screen and the media keys.
-- A tray icon: left click shows or hides the window, right click for play / pause, next and quit. Closing the
+- A tray icon: left click shows or hides the window, right click for play / pause, next and quit, "Switch
+  account ›" (when more than one account is saved here) and "Manage your account…". Closing the
   window keeps the music playing in the tray (Settings › Desktop). "Start when you log in" starts it in the tray.
 - Colours from Plasma's accent colour (Settings › Appearance › Colour from wallpaper), or the album art, or yours.
 - Sound: equalizer, speed and pitch, skip silence, ReplayGain and crossfade as on the phone, an output device

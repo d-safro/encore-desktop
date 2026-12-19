@@ -31,6 +31,7 @@ import 'package:encore_core/ui/screens/smart_playlist.dart' show showNewPlaylist
 import 'package:encore_core/ui/state.dart';
 import 'package:encore_core/ui/whats_playing.dart';
 import 'package:encore_core/ui/widgets.dart';
+import 'account_menu.dart';
 import 'desktop.dart';
 import 'drag.dart';
 import 'focus_ring.dart';
@@ -1393,11 +1394,11 @@ class _VolumeState extends State<_Volume> {
   }
 }
 
-/// How wide each end of the top bar is: back and forward on the left, the bell on the right.
+/// How wide each end of the top bar is: back and forward on the left, your picture and the bell on the right.
 const topBarSide = 104.0;
 
-/// Above the page: back and forward, a search box in the middle (Enter searches; Ctrl+F jumps here), and the
-/// notifications bell.
+/// Above the page: back and forward, a search box in the middle (Enter searches; Ctrl+F jumps here), your
+/// picture (the account switcher) and the notifications bell.
 class _TopBar extends StatefulWidget {
   const _TopBar({
     required this.canBack,
@@ -1519,9 +1520,13 @@ class _TopBarState extends State<_TopBar> {
               ),
             ),
           ))),
+          // your picture, then the bell
           const SizedBox(
             width: topBarSide,
-            child: Align(alignment: Alignment.centerRight, child: NotificationsButton()),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [TopBarAccountButton(), NotificationsButton()],
+            ),
           ),
         ],
       ),
