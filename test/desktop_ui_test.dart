@@ -532,7 +532,7 @@ void main() {
     testWidgets('not in the sidebar when the server doesn\'t say what it\'s getting', (t) async {
       await pumpDesktop(t, '/home', size: const Size(1280, 1600)); // (tall: the whole sidebar is built)
       await t.pumpAndSettle();
-      expect(find.text('Downloaded'), findsOneWidget);
+      expect(find.text('Downloads'), findsOneWidget);
       expect(find.text('Getting'), findsNothing);
     });
 

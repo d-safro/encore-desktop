@@ -8,7 +8,7 @@ import 'package:encore_core/playback/handler.dart';
 import 'package:encore_core/ui/screens/radio.dart' show openSongRadio;
 
 /// Song radio from what's playing, the desktop's way to it (the phone has a button in its player): a button in
-/// the player bar, one in the Now playing panel, and Ctrl+Shift+R. A song's own menu has "Song radio" too.
+/// the player bar and Ctrl+Shift+R. A song's own menu has "Song radio" too.
 
 /// The song a click would open the radio of: the radio that's playing, else the playing song when a radio can
 /// be made from it (a song of your server's library, with the server in reach: not a podcast, an internet

@@ -59,7 +59,7 @@ void main() {
       expect(find.text('PLAYLISTS'), findsNothing);
       final words = find.byType(Text).evaluate().where((e) => t.getTopLeft(find.byElementPredicate((x) => x == e)).dx < 8 + sidebarRail);
       expect(words, isEmpty);
-      for (final name in ['Home', 'Search', 'Discover', 'Radio', 'Liked songs', 'Settings']) {
+      for (final name in ['Home', 'Search', 'Discover', 'Radio stations', 'Liked songs', 'Settings']) {
         expect(_tip(name), findsOneWidget, reason: name);
       }
       expect(find.byTooltip(_fold), findsNothing);
@@ -103,10 +103,10 @@ void main() {
       Color? iconColor(IconData i) => t.widget<Icon>(find.byIcon(i).first).color;
       final primary = Theme.of(t.element(_tip('Home'))).colorScheme.primary;
       expect(iconColor(Icons.home_rounded), primary);
-      await t.tap(_tip('Radio'));
+      await t.tap(_tip('Radio stations'));
       await settle(t);
       expect(_at(router), '/radio');
-      expect(iconColor(Icons.radio_rounded), primary);
+      expect(iconColor(Icons.cell_tower_rounded), primary);
       expect(iconColor(Icons.home_rounded), isNot(primary));
       await t.tap(_tip('Settings'));
       await settle(t);

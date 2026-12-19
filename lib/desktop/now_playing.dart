@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:encore_core/data/artist_extra.dart';
-import 'package:encore_core/data/library.dart' show repoProvider;
 import 'package:encore_core/data/models.dart';
 import 'package:encore_core/data/share_links.dart';
 import 'package:encore_core/playback/handler.dart';
@@ -15,14 +14,12 @@ import 'package:encore_core/ui/state.dart';
 import 'package:encore_core/ui/screens/radio.dart' show openSongRadio;
 import 'package:encore_core/ui/widgets.dart';
 
-import 'song_radio.dart';
-
 /// The desktop's "Now playing" panel (like Spotify's): where the music comes from, a big cover, the song
 /// and artist, about the artist, what's up next, and the song's details. It sits beside the page, in the
 /// side panel's place, and scrolls on its own.
 class NowPlayingPanel extends ConsumerWidget {
-  const NowPlayingPanel({super.key, required this.onClose, required this.onQueue, required this.onLyrics});
-  final VoidCallback onClose, onQueue, onLyrics;
+  const NowPlayingPanel({super.key, required this.onClose, required this.onQueue});
+  final VoidCallback onClose, onQueue;
 
   /// The page the queue was started from (a playlist, an album, your liked songs), or null.
   static (String, String)? sourceOf(PlayContext? c) => switch (c?.kind) {
@@ -41,11 +38,11 @@ class NowPlayingPanel extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final source = sourceOf(audioHandler.playContext);
     final radio = audioHandler.radioSeed; // a song radio plays: the header says so, and opens its page
-    final radioSong = radioSongNow(online: ref.watch(repoProvider).online);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // header: close, where it comes from, menu, full screen
+        // header: close, where it comes from, menu (full screen is the player bar's button, Ctrl+P or a click on
+        // the cover; Lyrics, Queue and Song radio are the player bar's buttons, right under the panel)
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
           child: Row(
@@ -72,11 +69,6 @@ class NowPlayingPanel extends ConsumerWidget {
                 tooltip: 'More',
                 icon: const Icon(Icons.more_horiz_rounded),
                 onPressed: song == null ? null : () => showSongMenu(context, ref, song),
-              ),
-              IconButton(
-                tooltip: 'Full-screen player',
-                icon: const Icon(Icons.open_in_full_rounded, size: 18),
-                onPressed: item == null ? null : () => context.push('/player'),
               ),
             ],
           ),
@@ -145,32 +137,6 @@ class NowPlayingPanel extends ConsumerWidget {
                             onPressed: () => toggleStarSong(context, ref, song),
                           ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ActionChip(
-                          avatar: const Icon(Icons.lyrics_outlined, size: 18),
-                          label: const Text('Lyrics'),
-                          onPressed: onLyrics,
-                        ),
-                        ActionChip(
-                          avatar: const Icon(Icons.queue_music_rounded, size: 18),
-                          label: const Text('Queue'),
-                          onPressed: onQueue,
-                        ),
-                        if (radioSong != null)
-                          ActionChip(
-                            avatar: Icon(Icons.radio_rounded, size: 18, color: radio != null ? cs.primary : null),
-                            label: const Text('Song radio'),
-                            tooltip: radio != null
-                                ? 'Show this radio'
-                                : 'This song, then songs that sound like it, without end',
-                            onPressed: () => openRadioNow(context, ref),
-                          ),
                       ],
                     ),
                     if (song != null && song.artistId.isNotEmpty && !isPodcastId(song.id)) ...[

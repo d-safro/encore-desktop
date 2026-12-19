@@ -1,5 +1,5 @@
-// Song radio on the desktop, as on the phone: a button for it where the player is (the player bar, the Now
-// playing panel, Ctrl+Shift+R), and a page of the window for the radio itself, which Back and Forward come back
+// Song radio on the desktop, as on the phone: a button for it where the player is (the player bar,
+// Ctrl+Shift+R), and a page of the window for the radio itself, which Back and Forward come back
 // to without starting it again.
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -188,16 +188,6 @@ void main() {
   });
 
   group('the Now playing panel', () {
-    testWidgets('has a Song radio button beside Lyrics and Queue', (t) async {
-      final router = await pumpDesktop(t, '/home', extraPrefs: {'sidePanel': 'nowPlaying'});
-      final chip = find.descendant(of: find.byType(NowPlayingPanel), matching: find.text('Song radio'));
-      expect(chip, findsOneWidget);
-      await t.tap(chip);
-      await settle(t);
-      expect(radiosAsked, [playing.id]);
-      expect(_at(router), '/song-radio/${playing.id}');
-    });
-
     testWidgets('says a radio is playing, and its name opens the radio\'s page', (t) async {
       final router = await pumpDesktop(t, '/home', extraPrefs: {'sidePanel': 'nowPlaying'});
       await t.tap(_inBar(find.byTooltip(button)));

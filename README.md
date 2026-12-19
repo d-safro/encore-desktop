@@ -18,7 +18,7 @@
 
 ## What it does
 
-- **A real desktop app:** a sidebar with your library, right-click menus, keyboard shortcuts and focus, media keys, the system tray, and a Now Playing panel with lyrics and the queue.
+- **A real desktop app:** a sidebar with your library, right-click menus, keyboard shortcuts and focus, media keys, the system tray, and a Now Playing panel beside the page.
 - **Plays your library** from Conductor, Navidrome or any Subsonic / OpenSubsonic server, plus the music in folders on your computer (`~/Music` by default) and files you drop on the window.
 - **Everything the phone app has:**
   - downloads for offline, with lyrics;
@@ -120,7 +120,7 @@ the setup program.
   beside "Encore", Ctrl+B, or its edge dragged narrow. The page gets the room, and the app remembers it.
 - Right click a song anywhere (a row in any list, a search result, the playing song's cover or name in the
   player bar, the Now playing panel and the full-screen player) for its menu at the pointer: song radio, play
-  next, add to queue, mixes; favourites, rating, add to playlist, download; go to album or artist, share;
+  next, add to queue, mixes; like, rating, add to playlist, download; go to album or artist, share;
   don't suggest; details. One short line a row (what a row does is shown when the mouse rests on it), and
   "Add to playlist ›" opens your playlists as a second menu, with a box to find one when there are many.
 - The full-screen player (Ctrl+P) is laid out for a window: the cover and the controls side by side, and the
@@ -134,9 +134,10 @@ the setup program.
   picker (PipeWire), and Encore's own volume (also in Plasma's volume applet as "Encore").
 - A **Now playing** panel beside the page (the button in the player bar, or Ctrl+Shift+N): the cover, the song
   and artist, about the artist, up next and the song's details.
-- **Song radio** from what's playing: the radio button in the player bar or the Now playing panel, or
-  Ctrl+Shift+R (and "Song radio" in any song's right-click menu). It plays the song, then songs that sound like
-  it, without end, on a page of its own; while a radio plays the button is lit and brings you back to that page.
+- **Song radio** from what's playing: the radio button in the player bar, or Ctrl+Shift+R (and "Song radio" in
+  any song's right-click menu). It plays the song, then songs that sound like it, without end, on a page of its
+  own; while a radio plays the button is lit and brings you back to that page. Internet radio is a different
+  thing: "Radio stations" in the sidebar, with a tower for its icon.
 - Notifications for new podcast episodes; downloads for offline play; Chromecast (the computer streams to the
   speaker on port 4547: on Fedora let it through with
   `sudo firewall-cmd --add-port=4547/tcp`, add `--permanent` to keep it).
