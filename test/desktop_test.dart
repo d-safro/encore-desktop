@@ -305,6 +305,31 @@ void main() {
       tmp.deleteSync(recursive: true);
     });
 
+    test("a package's icon is not hidden by copies an earlier run left in your own icon folder", () {
+      final tmp = Directory.systemTemp.createTempSync('encore-icons');
+      File at(String home, String dir, [String ext = 'png']) =>
+          File('${tmp.path}/$home/icons/hicolor/$dir/apps/dev.safro.encore.$ext')..parent.createSync(recursive: true);
+
+      // run from its folder before, then installed from a package: Encore's own copies go
+      at('run', '64x64').writeAsStringSync('old 64');
+      at('run', '256x256').writeAsStringSync('old 256');
+      expect(removeOwnAppIconCopies('${tmp.path}/run'), isTrue);
+      expect(at('run', '64x64').existsSync(), isFalse);
+      expect(at('run', '256x256').existsSync(), isFalse);
+      expect(Directory('${tmp.path}/run/icons/hicolor').listSync().whereType<File>(), isEmpty);
+      expect(removeOwnAppIconCopies('${tmp.path}/run'), isFalse); // nothing left to do
+
+      // install.sh's icons (it leaves a scalable one too) are its own
+      at('installed', '64x64').writeAsStringSync('old 64');
+      at('installed', 'scalable', 'svg').writeAsStringSync('<svg/>');
+      expect(removeOwnAppIconCopies('${tmp.path}/installed'), isFalse);
+      expect(at('installed', '64x64').readAsStringSync(), 'old 64');
+
+      // no copies at all: nothing changes
+      expect(removeOwnAppIconCopies('${tmp.path}/none'), isFalse);
+      tmp.deleteSync(recursive: true);
+    });
+
     test('names link to the right pages', () {
       const song = Song(id: 's1', title: 'T', album: 'A', albumId: 'al1', artist: 'X', artistId: 'ar1');
       expect(NameLink.albumOf(song), '/album/al1');
