@@ -62,7 +62,7 @@ final sideSections = [
   SideItem('Playlists', Icons.queue_music_rounded, '/library?tab=0', match: (l) => _libraryTab(l, 0)),
   // (a podcast's page and Add podcast are under Podcasts too)
   SideItem('Podcasts', Icons.podcasts_rounded, '/library?tab=1', match: (l) => _libraryTab(l, 1) || l.startsWith('/podcast')),
-  const SideItem('Radio', Icons.radio_rounded, '/radio'),
+  const SideItem('Radio stations', Icons.cell_tower_rounded, '/radio'), // (Song radio keeps radio_rounded)
 ];
 
 final sideLibrary = [
@@ -75,7 +75,7 @@ final sideLibrary = [
   SideItem('Genres', Icons.category_rounded, '/library?tab=6', match: (l) => _libraryTab(l, 6)),
   const SideItem('Folders', Icons.folder_rounded, '/folders'),
   const SideItem('Your listening', Icons.insights_rounded, '/stats'),
-  const SideItem('Downloaded', Icons.download_done_rounded, '/downloads'),
+  const SideItem('Downloads', Icons.download_done_rounded, '/downloads'),
   const SideItem('Getting', Icons.downloading_rounded, '/getting'), // (only when the server says what it's getting)
 ];
 
@@ -350,7 +350,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                           SidePanel.nowPlaying => NowPlayingPanel(
                             onClose: () => _show(SidePanel.nowPlaying),
                             onQueue: () => _show(SidePanel.queue),
-                            onLyrics: () => _show(SidePanel.lyrics),
                           ),
                           SidePanel.queue => SongDropTarget(
                             radius: 12,
@@ -1477,7 +1476,7 @@ class _TopBarState extends State<_TopBar> {
                   onSubmitted: (q) =>
                       context.go(q.trim().isEmpty ? '/search' : '/search?q=${Uri.encodeQueryComponent(q.trim())}'),
                   decoration: InputDecoration(
-                    hintText: widget.offline ? 'Search downloaded music' : 'What do you want to play?',
+                    hintText: widget.offline ? 'Search your downloads' : 'What do you want to play?',
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: _ctl.text.isNotEmpty
                         ? IconButton(

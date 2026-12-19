@@ -32,7 +32,7 @@ void main() {
       expect(page(t), '/home', reason: 'Back showed the same album again and seemed to do nothing');
       expect(on(t, forward), isTrue);
       // somewhere new: Forward has nothing left, and Back returns from it
-      await t.tap(find.text('Radio').first);
+      await t.tap(find.text('Radio stations').first);
       await settle(t);
       expect(page(t), '/radio');
       expect(on(t, forward), isFalse, reason: 'Forward kept the album from before');
