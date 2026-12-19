@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:encore_core/core/appearance.dart';
 import 'package:encore_core/core/settings.dart';
 import 'package:encore_core/data/devices.dart';
+import 'package:encore_core/data/audiobooks.dart' show absAccountProvider;
 import 'package:encore_core/data/library.dart';
 import 'package:encore_core/data/library_pins.dart';
 import 'package:encore_core/data/models.dart';
@@ -64,6 +65,13 @@ final sideSections = [
   SideItem('Podcasts', Icons.podcasts_rounded, '/library?tab=1', match: (l) => _libraryTab(l, 1) || l.startsWith('/podcast')),
   const SideItem('Radio', Icons.radio_rounded, '/radio'),
 ];
+
+/// Audiobooks, under Podcasts: only when signed in to Audiobookshelf (Settings › Audiobooks). Not one of
+/// [sideSections], so Ctrl+1 … 6 go to the same places either way. A book's page is under it too.
+final sideAudiobooks = SideItem('Audiobooks', Icons.headphones_rounded, '/audiobooks', match: (l) {
+  final p = Uri.parse(l).path;
+  return p == '/audiobooks' || p.startsWith('/audiobook/');
+});
 
 final sideLibrary = [
   // (and a list of albums from Home's "See all")
@@ -579,7 +587,10 @@ class _Sidebar extends ConsumerWidget {
               // is centred, its thin scrollbar over the margin)
               padding: EdgeInsets.only(bottom: 8, right: rail ? 0 : 10),
               children: [
-                for (final i in sideSections) item(i),
+                for (final i in sideSections) ...[
+                  item(i),
+                  if (i.label == 'Podcasts' && ref.watch(absAccountProvider) != null) item(sideAudiobooks),
+                ],
                 header('Your library'),
                 SongDropTarget(
                   onDrop: (songs) => dropOnLiked(context, ref, songs),

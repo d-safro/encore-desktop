@@ -17,6 +17,7 @@ import 'package:encore_core/app.dart';
 import 'package:encore_core/core/settings.dart';
 import 'package:encore_core/data/account.dart';
 import 'package:encore_core/data/artist_extra.dart';
+import 'package:encore_core/data/audiobooks.dart';
 import 'package:encore_core/data/db.dart';
 import 'package:encore_core/data/follows.dart';
 import 'package:encore_core/data/library.dart';
@@ -41,6 +42,16 @@ class _Account extends AccountNotifier {
   @override
   Future<Credentials?> build() async => _creds;
 }
+
+/// Signed in to a pretend Audiobookshelf, or not (never the real secure storage).
+class _Abs extends AbsAccountNotifier {
+  _Abs(this.signedIn);
+  final bool signedIn;
+  @override
+  AbsAccount? build() => signedIn ? const AbsAccount('https://books.example.test', 'token', user: 'demo') : null;
+}
+
+const _book = Book(id: 'b1', title: 'A Pretend Book', author: 'Someone', duration: 3600);
 
 class _Downloads extends DownloadsNotifier {
   @override
@@ -136,6 +147,7 @@ Future<GoRouter> pumpDesktop(
   String server = 'normal',
   bool playing = true,
   Map<String, Object> extraPrefs = const {},
+  bool audiobooks = false, // signed in to Audiobookshelf (a pretend one with one book)
 }) async {
   SharedPreferences.setMockInitialValues({
     'connectDevices': false,
@@ -153,6 +165,9 @@ Future<GoRouter> pumpDesktop(
   final container = ProviderContainer(
     overrides: [
       accountProvider.overrideWith(_Account.new),
+      absAccountProvider.overrideWith(() => _Abs(audiobooks)),
+      booksProvider.overrideWith((ref) async => audiobooks ? const [_book] : const <Book>[]),
+      bookProvider.overrideWith((ref, id) async => _book),
       clientProvider.overrideWithValue(SubsonicClient(_creds, httpClient: fakeServer())),
       offlineProvider.overrideWithValue(false),
       downloadsProvider.overrideWith(_Downloads.new),

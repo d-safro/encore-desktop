@@ -118,6 +118,8 @@ the setup program.
   in the middle, and a bell that lists new releases from artists you follow and new podcast episodes.
 - The sidebar folds to a strip of icons and playlist covers, each named when the mouse is on it: the « button
   beside "Encore", Ctrl+B, or its edge dragged narrow. The page gets the room, and the app remembers it.
+- Signed in to Audiobookshelf (Settings › Audiobooks), the sidebar has Audiobooks under Podcasts: click it for
+  your books (Home has a row of them too).
 - Right click a song anywhere (a row in any list, a search result, the playing song's cover or name in the
   player bar, the Now playing panel and the full-screen player) for its menu at the pointer: song radio, play
   next, add to queue, mixes; favourites, rating, add to playlist, download; go to album or artist, share;
