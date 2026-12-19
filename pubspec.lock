@@ -252,11 +252,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "v1.24.0"
-      resolved-ref: "03605ad49be351d85d0e38e30d8076d4a2c2dad5"
+      ref: "v1.25.0"
+      resolved-ref: "2419c0e444adcf2769f346871d6fb23db52ad5c4"
       url: "https://github.com/d-safro/encore-core.git"
     source: git
-    version: "1.24.0"
+    version: "1.25.0"
   fake_async:
     dependency: transitive
     description:

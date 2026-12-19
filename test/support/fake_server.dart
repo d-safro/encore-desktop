@@ -180,6 +180,10 @@ Map<String, dynamic> _request(String id, String title, String state, {double pro
   if (songId != null) 'arrived': '2026-11-23T11:00:00Z',
 };
 
+/// Your name and picture on the server (getUser, Conductor's `encore.account`): none unless a test sets them
+/// (set back by each pumpDesktop).
+({String displayName, String avatar})? serverProfile;
+
 /// Answers for each Subsonic method. Unknown methods get an empty "ok".
 Map<String, dynamic> answer(String method, Map<String, String> q) {
   if (serverMode == 'empty' && method != 'ping') return {};
@@ -420,6 +424,11 @@ Map<String, dynamic> answer(String method, Map<String, String> q) {
       };
     case 'getPlayQueue':
       return {};
+    case 'getUser':
+      final p = serverProfile;
+      return {
+        'user': {'username': q['username'] ?? '', if (p != null) 'displayName': p.displayName, if (p != null) 'avatar': p.avatar},
+      };
     case 'getOpenSubsonicExtensions':
       return {
         'openSubsonicExtensions': [

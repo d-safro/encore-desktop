@@ -20,6 +20,9 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:encore_core/core/settings.dart';
+import 'package:encore_core/data/accounts.dart' show AccountEntry, accountsProvider;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderContainer;
+import 'account_menu.dart';
 import 'package:encore_core/data/episode_alerts.dart' show notifications;
 import 'package:encore_core/playback/handler.dart';
 
@@ -387,8 +390,10 @@ Future<void> _setTrayIcon(String icon) async {
 }
 
 class _Tray with TrayListener {
-  _Tray(this.handler);
+  _Tray(this.handler, this.container);
   final AudioHandler handler;
+  final ProviderContainer container;
+  List<AccountEntry> _accounts = const [];
   String? _notified;
   MediaItem? _item;
   bool _playing = false;
@@ -412,6 +417,14 @@ class _Tray with TrayListener {
       _playing = pl;
       _menu();
     });
+    // the accounts saved here, for "Switch account ›" (signed in, out, switched, a new name or one added)
+    trayShowWindow = showWindow;
+    container.listen(accountsProvider, (_, next) {
+      final a = next.value;
+      if (a == null) return;
+      _accounts = a;
+      _menu();
+    }, fireImmediately: true);
     await _menu();
   }
 
@@ -421,6 +434,7 @@ class _Tray with TrayListener {
     try {
       await trayManager.setToolTip(m == null ? 'Encore' : 'Encore: $now');
     } catch (_) {} // not every tray shows tooltips
+    final accountItems = trayAccountItems(_accounts);
     await trayManager.setContextMenu(
       Menu(
         items: [
@@ -430,6 +444,7 @@ class _Tray with TrayListener {
           MenuItem(key: 'next', label: 'Next'),
           MenuItem(key: 'previous', label: 'Previous'),
           MenuItem.separator(),
+          if (accountItems.isNotEmpty) ...[...accountItems, MenuItem.separator()],
           MenuItem(key: 'show', label: 'Show Encore'),
           MenuItem(key: 'quit', label: 'Quit'),
         ],
@@ -445,6 +460,10 @@ class _Tray with TrayListener {
 
   @override
   void onTrayMenuItemClick(MenuItem item) {
+    if (trayAccountClick(item.key, _accounts)) {
+      _menu(); // a click on a ticked entry unticks it: the menu says again which account is in use
+      return;
+    }
     switch (item.key) {
       case 'play':
         _playing ? handler.pause() : handler.play();
@@ -477,9 +496,9 @@ Future<bool> trayShown() async {
   }
 }
 
-Future<void> startTray(AudioHandler handler) async {
+Future<void> startTray(AudioHandler handler, ProviderContainer container) async {
   try {
-    await _Tray(handler).start();
+    await _Tray(handler, container).start();
     _trayStarted = true;
   } catch (e) {
     // no tray: closing the window then quits (your setting is kept, for when there is one), and a copy
