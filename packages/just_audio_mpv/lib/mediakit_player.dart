@@ -71,6 +71,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     // never hand a failed address to youtube-dl, and keep the read-ahead in memory
     _set('ytdl', 'no');
     _set('cache-on-disk', 'no');
+    // room above 100 % for the extra gain, where mpv has no volume filter (see applyVolume); nothing else goes there
+    _set('volume-max', '400');
 
     _streamSubscriptions = [
       _player.stream.duration.listen((duration) {
@@ -300,8 +302,10 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     if (p is NativePlayer) await p.setProperty(key, value);
   }
 
-  /// This player's volume times the app's volume.
-  Future<void> applyVolume() => _player.setVolume(mpvVolume(_volume, JustAudioMpv.masterVolume));
+  /// This player's volume times the app's volume. The extra gain is a filter; an mpv without that filter (the one
+  /// for Windows) gets it here, as a volume above 100 %.
+  Future<void> applyVolume() => _player.setVolume(mpvVolume(_volume, JustAudioMpv.masterVolume) *
+      (JustAudioMpv.has('volume') ? 1 : pow(10, JustAudioMpv.boostDb / 60)));
 
   /// mpv's volume (0..100) for a player volume and the app's volume. mpv's volume is cubic: 50 % is a gain of
   /// 0.125 (−18 dB). just_audio's volume is linear, as on Android, and Encore sets it to exact levels (ReplayGain:
@@ -311,14 +315,18 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       (pow(volume.clamp(0.0, 1.0), 1 / 3) * master.clamp(0.0, 1.0) * 100).toDouble();
 
   /// The filter chain mpv runs: pitch, then the shared filters, then the extra gain, then (with [meter]) the
-  /// level meter, which changes nothing in the sound.
-  static String filterChain(String shared, double pitch, double gainDb, {bool meter = false}) {
+  /// level meter, which changes nothing in the sound. With [has] (see findFilters), what mpv lacks is left out.
+  static String filterChain(String shared, double pitch, double gainDb, {bool meter = false, Set<String>? has}) {
+    bool can(String filter) => has?.contains(filter) ?? true;
     final lavfi = [
-      if (shared.isNotEmpty) shared,
-      if (gainDb.abs() > 0.01) 'volume=volume=${gainDb.toStringAsFixed(2)}dB',
+      for (final f in shared.split(','))
+        if (f.isNotEmpty && can(f.split('=').first)) f,
+      if (gainDb.abs() > 0.01 && can('volume')) 'volume=volume=${gainDb.toStringAsFixed(2)}dB',
     ].join(',');
     return [
-      if ((pitch - 1).abs() > 0.001) 'rubberband=pitch-scale=${pitch.toStringAsFixed(4)}',
+      if ((pitch - 1).abs() > 0.001 && can('rubberband')) 'rubberband=pitch-scale=${pitch.toStringAsFixed(4)}',
+      // the equalizer takes no FLAC as it is, and libavfilter converts it with aresample: without that, mpv does
+      if (lavfi.isNotEmpty && !can('aresample')) 'format=format=floatp',
       if (lavfi.isNotEmpty) 'lavfi=[$lavfi]',
       if (meter) meterFilter,
     ].join(',');
@@ -332,9 +340,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   static const meterFilter =
       '@meter:lavfi=[asetnsamples=n=1024:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level+RMS_level]';
 
-  /// Whether this FFmpeg (mpv's "ffmpeg-version") has the meter's options. A filter mpv can't build leaves a
-  /// song with no sound at all, so an FFmpeg older than 5 gets no meter. Builds named after a commit rather
-  /// than a number ("N-112233-g…", "git-2025-…") are newer than that.
+  /// Whether this FFmpeg (mpv's "ffmpeg-version") has the meter's options (findFilters says whether it has the
+  /// filters at all). A filter mpv can't build leaves a song with no sound, so an FFmpeg older than 5 gets no
+  /// meter. Builds named after a commit rather than a number ("N-112233-g…", "git-2025-…") are newer than that.
   static bool meterWorksOn(String ffmpegVersion) {
     final v = ffmpegVersion.trim();
     if (v.isEmpty) return false;
@@ -375,8 +383,16 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   Future<void> applyFilters() async {
     try {
       final p = _player.platform;
-      _meter = JustAudioMpv.meter && p is NativePlayer && meterWorksOn(await p.getProperty('ffmpeg-version'));
-      await _set('af', filterChain(JustAudioMpv.filters, _pitch, JustAudioMpv.boostDb, meter: _meter));
+      _meter = JustAudioMpv.meter &&
+          JustAudioMpv.has('asetnsamples') &&
+          JustAudioMpv.has('astats') &&
+          p is NativePlayer &&
+          meterWorksOn(await p.getProperty('ffmpeg-version'));
+      await _set(
+          'af',
+          filterChain(JustAudioMpv.filters, _pitch, JustAudioMpv.boostDb,
+              meter: _meter, has: JustAudioMpv.filtersHere));
+      if (!JustAudioMpv.has('volume')) await applyVolume(); // the extra gain goes there
     } catch (e) {
       _logger.warning('sound filters not applied: $e');
       _meter = false;

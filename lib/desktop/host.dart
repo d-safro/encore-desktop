@@ -107,9 +107,14 @@ class MpvSound extends core.DesktopSound {
   @override
   Future<void> openSettings(String which) => sound.openKdeSettings(which);
   @override
-  bool get measuresLevel => sound.soundWave;
+  bool get measuresLevel => sound.soundWave && sound.soundEffectMissing('soundWave') == null;
   @override
   Future<(double, double)?> level() => sound.desktopLevel();
+
+  /// Greys out Pitch and Skip silence where mpv can't do them. (encore_core asks from the release after 1.25.0;
+  /// it's an override from then on.)
+  // ignore: annotate_overrides
+  String? effectMissing(String effect) => sound.soundEffectMissing(effect);
 }
 
 /// The desktop updating itself: the archive swapped in place (a copy in your home folder), or the Windows

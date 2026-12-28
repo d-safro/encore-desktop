@@ -152,7 +152,8 @@ the setup program.
   Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
   (Settings › Desktop › Keyboard shortcuts).
 - Windows: the same app, with the window, tray, media controls, notifications, sound settings and "Start when
-  you log in" done the Windows way. The output-device picker lists Windows' devices.
+  you log in" done the Windows way. The output-device picker lists Windows' devices. The mpv it comes with has
+  few sound filters: the sound wave, and changing the pitch or skipping silence, don't work there.
 - Not on the desktop: the home-screen widget (Plasma's media applet does that), Android Auto, the app icon
   choice, and USB-cable mode. If the computer runs your server, give it the server's own address in Settings ›
   Server › Address on your home network (e.g. `http://127.0.0.1:4540` with Conductor).

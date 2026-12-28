@@ -11,8 +11,10 @@ import 'dart:collection';
 
 import 'package:flutter/services.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
+import 'package:logging/logging.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'filters.dart';
 import 'mediakit_player.dart';
 
 export 'mediakit_player.dart' show MediaKitPlayer;
@@ -38,6 +40,22 @@ class JustAudioMpv extends JustAudioPlatform {
     JustAudioPlatform.instance = JustAudioMpv._();
     MediaKit.ensureInitialized(libmpv: libmpv);
   }
+
+  // ── What this computer's mpv can do ──
+
+  /// The sound filters this mpv has, of those Encore uses (see [findFilters]). Null: it couldn't be asked.
+  static Set<String>? filtersHere = _findFilters();
+  static Set<String>? _findFilters() {
+    try {
+      return findFilters();
+    } catch (e) {
+      Logger('JustAudioMpv').warning('which filters mpv has is not known: $e');
+      return null;
+    }
+  }
+
+  /// Whether this mpv has a filter.
+  static bool has(String filter) => filtersHere?.contains(filter) ?? true;
 
   // ── Things shared by every player ──
 

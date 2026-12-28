@@ -157,6 +157,34 @@ void main() {
       );
     });
 
+    // the libmpv that comes with Encore for Windows: FFmpeg's equalizer and nothing else Encore uses. A filter it
+    // hasn't got leaves the song without any sound
+    test('an mpv with few filters gets only the ones it has', () {
+      const windows = {'equalizer'};
+      final eq = desktopFilters(eq: true, gains: [6, 0, 0, 0, 0], skipSilence: true);
+      expect(
+        mpv.MediaKitPlayer.filterChain(eq, 1.1, 2.5, has: windows),
+        'format=format=floatp,lavfi=[equalizer=f=60:t=o:w=2:g=6.0]',
+        reason: 'mpv converts the sound for the equalizer: FLAC, which it does not take as it is, too',
+      );
+      expect(mpv.MediaKitPlayer.filterChain('', 1.1, 2.5, has: windows), '');
+      expect(mpv.MediaKitPlayer.filterChain(eq, 1, 0, has: const {}), '');
+      const all = {'equalizer', 'silenceremove', 'volume', 'asetnsamples', 'astats', 'aresample', 'rubberband'};
+      expect(mpv.MediaKitPlayer.filterChain(eq, 1.1, 2.5, has: all), mpv.MediaKitPlayer.filterChain(eq, 1.1, 2.5));
+    });
+
+    test('what mpv lacks is said, and only that', () {
+      addTearDown(() => mpv.JustAudioMpv.filtersHere = null);
+      const effects = ['pitch', 'skipSilence', 'soundWave'];
+      expect(effects.map(soundEffectMissing), everyElement(isNull), reason: 'not asked yet');
+      mpv.JustAudioMpv.filtersHere = const {'equalizer'};
+      expect(effects.map(soundEffectMissing), everyElement(contains("Doesn't work on this computer")));
+      mpv.JustAudioMpv.filtersHere = const {'silenceremove', 'asetnsamples', 'astats'};
+      expect(soundEffectMissing('pitch'), isNotNull);
+      expect(soundEffectMissing('skipSilence'), isNull);
+      expect(soundEffectMissing('soundWave'), isNull);
+    });
+
     test('output devices: the system default first, each device once, by kind', () {
       final list = outputDevices(const [
         mpv.AudioDevice('auto', 'Autoselect device'),
