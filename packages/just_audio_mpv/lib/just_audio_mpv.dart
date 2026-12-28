@@ -17,6 +17,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'filters.dart';
 import 'mediakit_player.dart';
+import 'pipewire.dart';
 import 'relay.dart';
 
 export 'mediakit_player.dart' show MediaKitPlayer;
@@ -39,6 +40,7 @@ class JustAudioMpv extends JustAudioPlatform {
 
   /// Use mpv for just_audio.
   static void ensureInitialized({String? libmpv}) {
+    avoidPipeWireHang();
     JustAudioPlatform.instance = JustAudioMpv._();
     MediaKit.ensureInitialized(libmpv: libmpv);
   }
