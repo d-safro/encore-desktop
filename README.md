@@ -139,6 +139,8 @@ the setup program.
 - Colours from Plasma's accent colour (Settings › Appearance › Colour from wallpaper), or the album art, or yours.
 - Sound: equalizer, speed and pitch, skip silence, ReplayGain and crossfade as on the phone, an output device
   picker (PipeWire), and Encore's own volume (also in Plasma's volume applet as "Encore").
+- Over https, music is only played from a server whose certificate this computer trusts (your own authority has to
+  be added to the system's trusted certificates).
 - A **Now playing** panel beside the page (the button in the player bar, or Ctrl+Shift+N): the cover, the song
   and artist, about the artist, up next and the song's details.
 - **Song radio** from what's playing: the radio button in the player bar, or Ctrl+Shift+R (and "Song radio" in
@@ -154,7 +156,8 @@ the setup program.
   Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
   (Settings › Desktop › Keyboard shortcuts).
 - Windows: the same app, with the window, tray, media controls, notifications, sound settings and "Start when
-  you log in" done the Windows way. The output-device picker lists Windows' devices.
+  you log in" done the Windows way. The output-device picker lists Windows' devices. The mpv it comes with has
+  few sound filters: the sound wave, and changing the pitch or skipping silence, don't work there.
 - Not on the desktop: the home-screen widget (Plasma's media applet does that), Android Auto, the app icon
   choice, and USB-cable mode. If the computer runs your server, give it the server's own address in Settings ›
   Server › Address on your home network (e.g. `http://127.0.0.1:4540` with Conductor).

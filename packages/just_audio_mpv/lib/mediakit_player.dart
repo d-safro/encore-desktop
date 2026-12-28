@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform, SecureSocket, SecurityContext;
 import 'dart:math' show pow;
 
 import 'package:flutter/services.dart' show PlatformException;
@@ -7,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'just_audio_mpv.dart';
+import 'relay.dart';
 
 /// An [AudioPlayerPlatform] which wraps `package:media_kit`'s [Player]
 class MediaKitPlayer extends AudioPlayerPlatform {
@@ -47,6 +49,12 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   /// [LoadRequest.initialPosition] or [seek] request before [Player.play] was called and/or finished loading.
   Duration? _setPosition;
 
+  /// Where a song still to be opened starts (its place in the queue, and in the song): see [_startIn].
+  (int, Duration)? _startAt;
+
+  /// That place in the song again, shown until the song itself says where it is.
+  Duration? _landing;
+
   Media? get _currentMedia {
     var medias = _player.state.playlist.medias;
     if (medias.isEmpty) return null;
@@ -71,6 +79,16 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     // never hand a failed address to youtube-dl, and keep the read-ahead in memory
     _set('ytdl', 'no');
     _set('cache-on-disk', 'no');
+    // an https server has to prove it's the one asked for, before it's told the address (which has the login in it).
+    // On Windows the relay sees to that (see JustAudioMpv.relay)
+    if (Platform.isLinux) {
+      _set('tls-verify', 'yes');
+      if (JustAudioMpv.trustedCertificates case final file?) _set('tls-ca-file', file);
+    }
+    // room above 100 % for the extra gain, where mpv has no volume filter (see applyVolume); nothing else goes there
+    _set('volume-max', '400');
+    final native = _player.platform;
+    if (native is NativePlayer) native.onLoadHooks.add(_opening);
 
     _streamSubscriptions = [
       _player.stream.duration.listen((duration) {
@@ -84,6 +102,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _updatePlaybackEvent();
       }),
       _player.stream.position.listen((position) {
+        // (media_kit says 0:00 while a song opens)
+        if (_landing != null && (_startAt != null || position <= Duration.zero)) return;
+        _landing = null;
         _position = position;
         final start = _currentMedia?.start;
         if (start != null) _position -= start;
@@ -132,7 +153,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _updatePlaybackEvent();
       }),
       _player.stream.completed.listen((completed) {
-        _bufferedPosition = _position = Duration.zero;
+        if (completed) _landing = null;
+        _bufferedPosition = Duration.zero;
+        _position = _landing ?? Duration.zero;
         if (completed &&
             // is at the end of the [Playlist]
             _currentIndex == _player.state.playlist.medias.length - 1 &&
@@ -146,7 +169,11 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _updatePlaybackEvent();
       }),
       _player.stream.error.listen((error) {
+        // a stream sent as it's made can only be played from its start: it plays, just not from where it was asked
+        if (error.startsWith('Cannot seek in this stream') || error.startsWith('You can force it with')) return;
         final errorUri = RegExp(r'Failed to open (.*)\.').firstMatch(error)?[1];
+        final song = Uri.tryParse(errorUri ?? '');
+        if (song != null && song.isScheme('https')) unawaited(_wasItTheCertificate(song));
         if (errorUri == null || errorUri == _currentMedia?.uri) {
           _processingState = ProcessingStateMessage.idle;
           _errorCode = kErrorCode;
@@ -167,7 +194,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // dropped here stayed unknown for the rest of the song (no crossfade, no seek bar for a song whose
         // length the server doesn't give), and a paused song showed 0:00, and was saved there, until it played
         if (_song.changed(playlist.medias, playlist.index)) {
-          _bufferedPosition = _position = Duration.zero;
+          _bufferedPosition = Duration.zero;
+          _position = _landing ?? Duration.zero;
           _duration = _currentMedia?.extras?['overrideDuration'];
         }
         _updatePlaybackEvent();
@@ -183,6 +211,20 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _logger.warning('mpv ${event.prefix}: ${event.text}');
       }),
     ];
+  }
+
+  /// A song from an https server didn't open: was it for the server's certificate? mpv's own reason isn't always heard
+  /// (FFmpeg tells only the first player), so the app looks for itself, sending nothing.
+  Future<void> _wasItTheCertificate(Uri song) async {
+    final trusted = JustAudioMpv.trustedCertificates;
+    try {
+      final c = await SecureSocket.connect(song.host, song.port,
+          context: trusted == null ? null : (SecurityContext()..setTrustedCertificates(trusted)),
+          timeout: const Duration(seconds: 5));
+      c.destroy();
+    } catch (e) {
+      if (refusesCertificate(e)) JustAudioMpv.onUntrusted?.call(song.host);
+    }
   }
 
   void _updateDuration(Duration duration) {
@@ -240,8 +282,12 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _loadCompleter = Completer();
     _currentIndex = request.initialIndex ?? 0;
     _song.forget(); // a new queue
+    final relayed = [..._relayed];
+    _relayed.clear();
+    _setPosition = null;
+    _startAt = _landing = null;
     _bufferedPosition = Duration.zero;
-    _position = Duration.zero;
+    _position = request.initialPosition ?? Duration.zero;
     _duration = null;
     _processingState = ProcessingStateMessage.loading;
     _errorCode = null;
@@ -255,18 +301,17 @@ class MediaKitPlayer extends AudioPlayerPlatform {
           audioSource.children.map(_convertAudioSourceIntoMediaKit).toList(),
           index: _currentIndex);
 
+      _startIn(playable.medias.elementAtOrNull(_currentIndex), _currentIndex, _position);
       await _player.open(playable, play: _playing);
     } else {
       final playable =
           _convertAudioSourceIntoMediaKit(request.audioSourceMessage);
       _logger.finest('playable is ${playable.toString()}');
+      _startIn(playable, 0, _position);
       await _player.open(playable, play: _playing);
     }
     _mediaOpened = true;
-
-    if (request.initialPosition != null) {
-      _setPosition = _position = request.initialPosition!;
-    }
+    _forgetRelayed(relayed);
 
     _updatePlaybackEvent();
     final duration = await _loadCompleter?.future;
@@ -300,8 +345,40 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     if (p is NativePlayer) await p.setProperty(key, value);
   }
 
-  /// This player's volume times the app's volume.
-  Future<void> applyVolume() => _player.setVolume(mpvVolume(_volume, JustAudioMpv.masterVolume));
+  Future<String> _get(String key) async {
+    final p = _player.platform;
+    return p is NativePlayer ? await p.getProperty(key) : '';
+  }
+
+  /// The song mpv opens next, [media] at [index] in the queue, starts at [position].
+  void _startIn(Media? media, int index, Duration position) {
+    _setPosition = null;
+    if (position <= Duration.zero) return;
+    _landing = position;
+    if (media?.start case final start?) {
+      _setPosition = start + position; // a piece of a file: media_kit has a "start" of its own for it
+    } else {
+      _startAt = (index, position);
+    }
+  }
+
+  /// mpv is about to open a song (it waits for this): the one a [seek] asked for starts at the place it asked for.
+  /// (media_kit takes the "start" back when the song ends.)
+  Future<void> _opening() async {
+    // the queue isn't over any more: media_kit notices only while it plays, and would start the queue again on Play
+    final native = _player.platform;
+    if (native is NativePlayer) native.state = native.state.copyWith(completed: false);
+    final to = _startAt;
+    // another song can still be on its way in, when the queue changed right before
+    if (to == null || await _get('playlist-playing-pos') != '${to.$1}') return;
+    _startAt = null;
+    await _set('start', (to.$2.inMilliseconds / 1000).toStringAsFixed(3));
+  }
+
+  /// This player's volume times the app's volume. The extra gain is a filter; an mpv without that filter (the one
+  /// for Windows) gets it here, as a volume above 100 %.
+  Future<void> applyVolume() => _player.setVolume(mpvVolume(_volume, JustAudioMpv.masterVolume) *
+      (JustAudioMpv.has('volume') ? 1 : pow(10, JustAudioMpv.boostDb / 60)));
 
   /// mpv's volume (0..100) for a player volume and the app's volume. mpv's volume is cubic: 50 % is a gain of
   /// 0.125 (−18 dB). just_audio's volume is linear, as on Android, and Encore sets it to exact levels (ReplayGain:
@@ -311,14 +388,18 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       (pow(volume.clamp(0.0, 1.0), 1 / 3) * master.clamp(0.0, 1.0) * 100).toDouble();
 
   /// The filter chain mpv runs: pitch, then the shared filters, then the extra gain, then (with [meter]) the
-  /// level meter, which changes nothing in the sound.
-  static String filterChain(String shared, double pitch, double gainDb, {bool meter = false}) {
+  /// level meter, which changes nothing in the sound. With [has] (see findFilters), what mpv lacks is left out.
+  static String filterChain(String shared, double pitch, double gainDb, {bool meter = false, Set<String>? has}) {
+    bool can(String filter) => has?.contains(filter) ?? true;
     final lavfi = [
-      if (shared.isNotEmpty) shared,
-      if (gainDb.abs() > 0.01) 'volume=volume=${gainDb.toStringAsFixed(2)}dB',
+      for (final f in shared.split(','))
+        if (f.isNotEmpty && can(f.split('=').first)) f,
+      if (gainDb.abs() > 0.01 && can('volume')) 'volume=volume=${gainDb.toStringAsFixed(2)}dB',
     ].join(',');
     return [
-      if ((pitch - 1).abs() > 0.001) 'rubberband=pitch-scale=${pitch.toStringAsFixed(4)}',
+      if ((pitch - 1).abs() > 0.001 && can('rubberband')) 'rubberband=pitch-scale=${pitch.toStringAsFixed(4)}',
+      // the equalizer takes no FLAC as it is, and libavfilter converts it with aresample: without that, mpv does
+      if (lavfi.isNotEmpty && !can('aresample')) 'format=format=floatp',
       if (lavfi.isNotEmpty) 'lavfi=[$lavfi]',
       if (meter) meterFilter,
     ].join(',');
@@ -332,9 +413,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   static const meterFilter =
       '@meter:lavfi=[asetnsamples=n=1024:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level+RMS_level]';
 
-  /// Whether this FFmpeg (mpv's "ffmpeg-version") has the meter's options. A filter mpv can't build leaves a
-  /// song with no sound at all, so an FFmpeg older than 5 gets no meter. Builds named after a commit rather
-  /// than a number ("N-112233-g…", "git-2025-…") are newer than that.
+  /// Whether this FFmpeg (mpv's "ffmpeg-version") has the meter's options (findFilters says whether it has the
+  /// filters at all). A filter mpv can't build leaves a song with no sound, so an FFmpeg older than 5 gets no
+  /// meter. Builds named after a commit rather than a number ("N-112233-g…", "git-2025-…") are newer than that.
   static bool meterWorksOn(String ffmpegVersion) {
     final v = ffmpegVersion.trim();
     if (v.isEmpty) return false;
@@ -375,8 +456,16 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   Future<void> applyFilters() async {
     try {
       final p = _player.platform;
-      _meter = JustAudioMpv.meter && p is NativePlayer && meterWorksOn(await p.getProperty('ffmpeg-version'));
-      await _set('af', filterChain(JustAudioMpv.filters, _pitch, JustAudioMpv.boostDb, meter: _meter));
+      _meter = JustAudioMpv.meter &&
+          JustAudioMpv.has('asetnsamples') &&
+          JustAudioMpv.has('astats') &&
+          p is NativePlayer &&
+          meterWorksOn(await p.getProperty('ffmpeg-version'));
+      await _set(
+          'af',
+          filterChain(JustAudioMpv.filters, _pitch, JustAudioMpv.boostDb,
+              meter: _meter, has: JustAudioMpv.filtersHere));
+      if (!JustAudioMpv.has('volume')) await applyVolume(); // the extra gain goes there
     } catch (e) {
       _logger.warning('sound filters not applied: $e');
       _meter = false;
@@ -437,19 +526,26 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   @override
   Future<SeekResponse> seek(SeekRequest request) async {
     _logger.finest('seek(${request.toMap()})');
-    if (request.index != null) {
-      await _player.jump(request.index!);
-      if (!_playing) await _player.pause();
+    _startAt = _landing = null;
+    final index = request.index, position = request.position;
+    // another song: mpv can't seek in it before it's open, and until then still has the last one's length. It's
+    // told where to start as it opens the song (mpv leaves the song it's already on as it is)
+    final opens = index != null && await _get('playlist-pos') != '$index';
+    if (opens) _startIn(_player.state.playlist.medias.elementAtOrNull(index), index, position ?? Duration.zero);
+    if (index != null) {
+      // (media_kit's jump starts the player; paused, the song before could then even end, and Play begin at 0:00)
+      _playing ? await _player.jump(index) : await _set('playlist-pos', '$index');
     }
 
-    final position = request.position;
     if (position != null) {
       _position = position;
 
       final start = _currentMedia?.start;
       var nativePosition = position;
       if (start != null) nativePosition += start;
-      if (_player.state.duration.inSeconds > 0) {
+      if (opens) {
+        // (see _opening; 0:00 is where it starts anyway)
+      } else if (_player.state.duration.inSeconds > 0) {
         await _player.seek(nativePosition);
       } else {
         _setPosition = nativePosition;
@@ -457,6 +553,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     } else {
       _position = Duration.zero;
     }
+
+    // the queue isn't over any more: mpv doesn't say so for the song it's already on
+    if (!opens && _processingState == ProcessingStateMessage.completed) _processingState = ProcessingStateMessage.ready;
 
     // reset position on seek
     _updatePlaybackEvent();
@@ -508,11 +607,31 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _logger.info('releasing player resources');
     _mediaOpened = false;
     await _player.dispose();
+    _forgetRelayed(_relayed);
     // cancel all stream subscriptions
     for (final StreamSubscription subscription in _streamSubscriptions) {
       unawaited(subscription.cancel());
     }
     _streamSubscriptions.clear();
+  }
+
+  final _relayed = <String>[];
+
+  /// The address mpv gets for [uri]: where mpv can't check an https server itself, one that carries your login goes
+  /// through [JustAudioMpv.relay]. (A radio station has nothing of yours to give away, and goes straight.)
+  String _checked(String uri, Uri? u) {
+    final relay = JustAudioMpv.relay;
+    if (relay == null || u == null || !u.isScheme('https')) return uri;
+    if (!u.queryParameters.keys.any(const {'t', 'p', 'token', 'apiKey'}.contains)) return uri;
+    if (u.path.toLowerCase().endsWith('.m3u8')) return uri; // a station too: its pieces are found beside this address
+    _relayed.add(relay.address(u));
+    return _relayed.last;
+  }
+
+  void _forgetRelayed(List<String> old) {
+    for (final a in old) {
+      JustAudioMpv.relay?.forget(a);
+    }
   }
 
   /// Converts an [AudioSourceMessage] into a [Media] for playback
@@ -523,7 +642,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // where it comes from, without the login (t, s, u, p)
         _logger.fine('open ${u?.scheme}://${u?.host}${u?.path} '
             '${u?.queryParameters.keys.where((k) => !const {'t', 's', 'u', 'p'}.contains(k)).map((k) => '$k=${u.queryParameters[k]}').join('&')}');
-        return Media(uriSource.uri, httpHeaders: audioSource.headers);
+        return Media(_checked(uriSource.uri, u), httpHeaders: audioSource.headers);
 
       // removed because it doesn't seem to be actually working.
       // Related media-kit issue: https://github.com/media-kit/media-kit/issues/28

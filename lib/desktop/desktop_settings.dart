@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'local_folders_settings.dart';
 
-import '../playback/desktop_audio.dart' show soundWave, setSoundWave;
+import '../playback/desktop_audio.dart' show soundWave, setSoundWave, soundEffectMissing;
 import 'desktop.dart';
 import 'shortcuts.dart';
 import 'updater.dart' show inFlatpak;
@@ -75,6 +75,7 @@ class DesktopSettings extends ConsumerStatefulWidget {
 class _DesktopSettingsState extends ConsumerState<DesktopSettings> {
   @override
   Widget build(BuildContext context) {
+    final noWave = soundEffectMissing('soundWave');
     return Column(
       children: [
         const LocalFoldersSettings(),
@@ -111,12 +112,14 @@ class _DesktopSettingsState extends ConsumerState<DesktopSettings> {
         SwitchListTile(
           secondary: const Icon(Icons.graphic_eq_rounded),
           title: const Text('Sound wave in the full-screen player'),
-          subtitle: const Text('Draws how loud the song is as it plays. Off: the sound isn\'t measured at all'),
-          value: soundWave,
-          onChanged: (v) async {
-            await setSoundWave(v);
-            setState(() {});
-          },
+          subtitle: Text(noWave ?? 'Draws how loud the song is as it plays. Off: the sound isn\'t measured at all'),
+          value: soundWave && noWave == null,
+          onChanged: noWave != null
+              ? null
+              : (v) async {
+                  await setSoundWave(v);
+                  setState(() {});
+                },
         ),
         ListTile(
           leading: const Icon(Icons.keyboard_rounded),

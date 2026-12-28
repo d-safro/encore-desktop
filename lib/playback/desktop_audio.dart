@@ -35,6 +35,18 @@ Future<void> applyDesktopSound(Settings s) =>
 /// Extra loudness (ReplayGain above the reference level), 0 for none.
 Future<void> setDesktopBoost(double db) => mpv.JustAudioMpv.setBoost(db);
 
+/// Why this computer's player can't do a sound effect ('pitch', 'skipSilence', 'soundWave'), or null when it can:
+/// the mpv that comes with Encore for Windows has few filters, and one from a Linux distribution can lack some.
+String? soundEffectMissing(String effect) {
+  final can = switch (effect) {
+    'pitch' => mpv.JustAudioMpv.has('rubberband'),
+    'skipSilence' => mpv.JustAudioMpv.has('silenceremove'),
+    'soundWave' => mpv.JustAudioMpv.has('asetnsamples') && mpv.JustAudioMpv.has('astats'),
+    _ => true,
+  };
+  return can ? null : "Doesn't work on this computer: its music player (mpv) comes without it";
+}
+
 // ── The sound wave ──
 
 /// Whether the players measure how loud the sound is, for the full-screen player's sound wave (remembered).

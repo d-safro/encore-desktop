@@ -2,10 +2,12 @@
 // the full-screen player laid out for a window: cover and controls side by side in the middle, the skip buttons in
 // the row with the others, the song's sound wave over the seek bar.
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:encore/desktop/desktop.dart' show minWindowSize;
+import 'package:encore/desktop/desktop_settings.dart' show DesktopSettings;
 import 'package:encore/desktop/host.dart' show MpvSound;
 import 'package:encore/desktop/notifications.dart';
 import 'package:encore/desktop/shell.dart';
@@ -234,6 +236,20 @@ void main() {
       await setSoundWave(true);
       expect(const MpvSound().measuresLevel, isTrue);
       expect(mpv.JustAudioMpv.meter, isTrue);
+    });
+
+    testWidgets('an mpv that can\'t measure the sound (Windows\'): no wave, its switch is greyed out and says why', (t) async {
+      mpv.JustAudioMpv.filtersHere = const {'equalizer'};
+      addTearDown(() => mpv.JustAudioMpv.filtersHere = null);
+      await pumpDesktop(t, '/player');
+      expect(const MpvSound().measuresLevel, isFalse);
+      expect(t.getSize(_inPlayer(find.byType(SoundWave))).height, 0);
+      await t.pumpWidget(const ProviderScope(child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: DesktopSettings())))));
+      await t.pump();
+      final row = find.widgetWithText(SwitchListTile, 'Sound wave in the full-screen player');
+      expect(t.widget<SwitchListTile>(row).onChanged, isNull);
+      expect(t.widget<SwitchListTile>(row).value, isFalse);
+      expect(find.descendant(of: row, matching: find.textContaining("Doesn't work on this computer")), findsOneWidget);
     });
 
     testWidgets('its backdrop is the cover\'s colours with no blur over the window', (t) async {
