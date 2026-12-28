@@ -77,8 +77,10 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('fits the smallest window, one card a row', (t) async {
+    testWidgets('fits the smallest window, one card a row beside the open sidebar', (t) async {
       await pumpDesktop(t, '/radio', size: minWindowSize);
+      await t.tap(find.byTooltip('Open the sidebar (Ctrl+B)')); // (a small window shows it folded)
+      await settle(t);
       expect(find.byType(RowCard), findsNWidgets(3));
       final a = t.getRect(find.byType(RowCard).at(0)), b = t.getRect(find.byType(RowCard).at(1));
       expect(b.top, greaterThan(a.top));
