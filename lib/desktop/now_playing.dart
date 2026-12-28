@@ -265,13 +265,31 @@ class _UpNext extends ConsumerWidget {
                 ],
               ),
             ),
-            for (final i in next) SongTile(songs[i], queueIndex: i, trailing: const SizedBox(width: 8)),
+            for (final i in next) ...[
+              // the songs you added yourself (Add to queue, Play next) come first, under their own small line
+              if (i == at + 1 && audioHandler.isQueued(songs[i].id)) _UpNextLine('Next in queue', t),
+              if (i > at + 1 && audioHandler.isQueued(songs[i - 1].id) && !audioHandler.isQueued(songs[i].id))
+                _UpNextLine('Then', t),
+              SongTile(songs[i], queueIndex: i, trailing: const SizedBox(width: 8)),
+            ],
             const SizedBox(height: 6),
           ],
         ),
       ),
     );
   }
+}
+
+/// A small line over a group of songs in the Up next card ("Next in queue", "Then").
+class _UpNextLine extends StatelessWidget {
+  const _UpNextLine(this.text, this.t);
+  final String text;
+  final TextTheme t;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+    child: Text(text, style: t.labelMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+  );
 }
 
 /// The song's facts: album, year, genre, file.
