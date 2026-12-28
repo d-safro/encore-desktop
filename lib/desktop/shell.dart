@@ -279,6 +279,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     }
     final id = shortcutOf(e);
     if (id == null) return KeyEventResult.ignored;
+    // an editor or form (not one of the router's pages) can have changes that aren't saved yet: only Back leaves it,
+    // which lets it ask first, and the window underneath doesn't go anywhere out of sight
+    final form = page.settings is! Page;
+    if (form && (const {'search', 'player', 'queue', 'settings'}.contains(id) || id.startsWith('tab'))) {
+      return KeyEventResult.ignored;
+    }
     shell._runOverWindow(id);
     return KeyEventResult.handled;
   }

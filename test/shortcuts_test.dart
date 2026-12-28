@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:encore/desktop/shell.dart';
+import 'package:encore_core/data/models.dart' show Playlist;
 import 'package:encore_core/ui/screens/player.dart' show PlayerScreen, QueueScreen;
+import 'package:encore_core/ui/screens/playlist_edit.dart' show PlaylistEditScreen;
 import 'package:encore_core/ui/widgets.dart' show SongTile;
 
 import 'support/ui_rig.dart';
@@ -102,6 +104,29 @@ void main() {
       expect(keysDid, isEmpty, reason: 'Space types there');
     }, variant: _linux);
 
+    testWidgets('and what you type there after Ctrl+F searches, until a click gives the shortcuts back', (t) async {
+      final router = await pumpDesktop(t, '/home');
+      await openPlayer(t);
+      await _key(t, LogicalKeyboardKey.keyF, ctrl: true);
+      t.testTextInput.enterText('m');
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect(desktopSearchFocus.hasPrimaryFocus, isTrue, reason: 'frame $i');
+      }
+      t.testTextInput.enterText('marisol');
+      // (clicked away while the page that opens may not take the keyboard yet)
+      await t.tapAt(const Offset(260, 500), kind: PointerDeviceKind.mouse);
+      await t.pump();
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, ['play']);
+      expect(router.state.uri.toString(), startsWith('/search'));
+      await openPlayer(t);
+      await _key(t, LogicalKeyboardKey.escape);
+      expect(find.byType(PlayerScreen), findsNothing);
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, ['play', 'play']);
+    }, variant: _linux);
+
     testWidgets('a dialog over the player keeps its keys: Esc closes the dialog, not the player', (t) async {
       await pumpDesktop(t, '/home');
       await openPlayer(t);
@@ -117,6 +142,28 @@ void main() {
       expect(find.byType(PlayerScreen), findsOneWidget);
       await _key(t, LogicalKeyboardKey.escape);
       expect(find.byType(PlayerScreen), findsNothing);
+    }, variant: _linux);
+
+    testWidgets('an editor with changes not saved yet stays: only Back leaves it, and that asks first', (t) async {
+      await pumpDesktop(t, '/home');
+      final editor = find.byType(PlaylistEditScreen);
+      Navigator.of(t.element(find.byType(DesktopShell)), rootNavigator: true).push(
+        MaterialPageRoute<void>(builder: (_) => const PlaylistEditScreen(playlist: Playlist(id: 'pl0', name: 'Mine'))),
+      );
+      await settle(t);
+      await t.enterText(find.descendant(of: editor, matching: find.byType(TextField)).first, 'Another name');
+      await settle(t);
+      for (final k in [LogicalKeyboardKey.keyF, LogicalKeyboardKey.digit2, LogicalKeyboardKey.comma, LogicalKeyboardKey.keyP]) {
+        await _key(t, k, ctrl: true);
+        expect(editor.hitTestable(), findsOneWidget, reason: 'Ctrl+${k.keyLabel}');
+      }
+      expect(t.widget<DesktopShell>(find.byType(DesktopShell, skipOffstage: false)).location, '/home');
+      await t.tapAt(const Offset(20, 700), kind: PointerDeviceKind.mouse); // out of the text field
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, ['play']);
+      await _key(t, LogicalKeyboardKey.escape);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(editor, findsOneWidget);
     }, variant: _linux);
 
     testWidgets('an artist opened from the player, and back: the shortcuts still work in both', (t) async {
