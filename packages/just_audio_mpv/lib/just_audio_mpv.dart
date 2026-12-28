@@ -8,12 +8,16 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/services.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
+import 'package:logging/logging.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'filters.dart';
 import 'mediakit_player.dart';
+import 'relay.dart';
 
 export 'mediakit_player.dart' show MediaKitPlayer;
 export 'package:media_kit/media_kit.dart' show AudioDevice;
@@ -38,6 +42,46 @@ class JustAudioMpv extends JustAudioPlatform {
     JustAudioPlatform.instance = JustAudioMpv._();
     MediaKit.ensureInitialized(libmpv: libmpv);
   }
+
+  // ── What this computer's mpv can do ──
+
+  /// The sound filters this mpv has, of those Encore uses (see [findFilters]). Null: it couldn't be asked.
+  static Set<String>? filtersHere = _findFilters();
+  static Set<String>? _findFilters() {
+    try {
+      return findFilters();
+    } catch (e) {
+      Logger('JustAudioMpv').warning('which filters mpv has is not known: $e');
+      return null;
+    }
+  }
+
+  /// Whether this mpv has a filter.
+  static bool has(String filter) => filtersHere?.contains(filter) ?? true;
+
+  // ── Whether an https server is really yours ──
+
+  /// Hears of each server whose certificate this computer doesn't trust: nothing is played from it.
+  static void Function(String host)? onUntrusted;
+
+  /// The certificates mpv trusts on Linux: the file Dart takes for the app's own calls to the server (its list, in its
+  /// order), so what lets you sign in lets you play. Some FFmpeg builds trust none at all without being told a file.
+  /// Null where there's none of them: mpv's own default.
+  static String? trustedCertificates = Platform.isLinux
+      ? const [
+          '/etc/ssl/certs/ca-certificates.crt',
+          '/etc/pki/tls/certs/ca-bundle.crt',
+          '/etc/ssl/ca-bundle.pem',
+          '/etc/pki/tls/cacert.pem',
+          '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
+        ].where((f) => File(f).existsSync()).firstOrNull
+      : null;
+
+  /// Set on Windows, whose mpv can't check a server: see [SecureRelay]. (Not with a proxy set for http: FFmpeg would
+  /// ask that for the relay's address too.)
+  static SecureRelay? relay;
+  static bool useRelay = Platform.isWindows &&
+      !Platform.environment.keys.any((k) => k.toLowerCase() == 'http_proxy');
 
   // ── Things shared by every player ──
 
@@ -109,6 +153,7 @@ class JustAudioMpv extends JustAudioPlatform {
     if (_players.containsKey(request.id)) {
       throw PlatformException(code: 'error', message: 'Player ${request.id} already exists!');
     }
+    if (useRelay) relay ??= await SecureRelay.start(untrusted: (host) => onUntrusted?.call(host));
     final player = MediaKitPlayer(request.id);
     _players[request.id] = player;
     await player.ready();
@@ -134,8 +179,10 @@ class JustAudioMpv extends JustAudioPlatform {
 
   @override
   Future<DisposeAllPlayersResponse> disposeAllPlayers(DisposeAllPlayersRequest request) async {
-    await Future.wait(_players.values.map((e) => e.release()));
+    // off the list first: just_audio doesn't wait for this before it makes its first player, which stays
+    final old = _players.values.toList();
     _players.clear();
+    await Future.wait(old.map((e) => e.release()));
     return DisposeAllPlayersResponse();
   }
 }

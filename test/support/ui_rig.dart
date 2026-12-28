@@ -100,6 +100,10 @@ class _Handler extends EncoreAudioHandler {
   List<Song> get songs => fake;
   @override
   Future<void> skipBy(Duration by) async => skipsAsked.add(by);
+  @override
+  Future<void> play() async => keysDid.add('play');
+  @override
+  Future<void> skipToNext() async => keysDid.add('next');
 
   // a song radio: the queue stays, and says it's that song's radio (or the server has no songs like it)
   @override
@@ -127,6 +131,9 @@ class _Handler extends EncoreAudioHandler {
 
 /// The skips back / forward the pretend player was asked for (cleared by each pumpDesktop).
 final skipsAsked = <Duration>[];
+
+/// What else the pretend player was told to do: 'play', 'next' (cleared by each pumpDesktop).
+final keysDid = <String>[];
 
 /// The songs the pretend player was asked to start a radio from (cleared by each pumpDesktop), and whether the
 /// server has songs like them (set back to true by each pumpDesktop).
@@ -212,6 +219,7 @@ Future<GoRouter> pumpDesktop(
   });
   prefs = await SharedPreferences.getInstance();
   skipsAsked.clear();
+  keysDid.clear();
   radiosAsked.clear();
   radioFindsSongs = true;
   serverMode = server;

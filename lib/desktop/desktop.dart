@@ -45,6 +45,7 @@ Future<void> initDesktopPlatform() async {
   Logger.root.level = Level.INFO;
   Logger.root.onRecord.listen((r) => debugPrint('Encore ${r.loggerName}: ${scrubLogin(r.message)}'));
   JustAudioMpv.ensureInitialized();
+  JustAudioMpv.onUntrusted = (host) => serverTrouble.value = untrustedMessage(host);
   // sqflite through FFI, with the databases in ~/.local/share/dev.safro.encore (not the current folder)
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
@@ -69,6 +70,11 @@ Future<void> initDesktopPlatform() async {
     onQuitRequest: () => quitApp(),
   );
 }
+
+/// Why nothing plays from [host] (a strip over the player bar): its certificate isn't one this computer trusts.
+String untrustedMessage(String host) =>
+    'Nothing is played from $host: this computer doesn\'t trust its security certificate, so it could be someone '
+    'else\'s. If you made the certificate yourself, add it to the ones this computer trusts, then start Encore again.';
 
 // ── The window ──
 
