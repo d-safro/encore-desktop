@@ -33,9 +33,11 @@ final desktopShortcuts = <DesktopShortcut>[
     SingleActivator(LogicalKeyboardKey.keyF, control: _c),
     SingleActivator(LogicalKeyboardKey.keyK, control: _c),
   ], whileTyping: true),
-  const DesktopShortcut('player', 'Ctrl+P', 'Full-screen player', [SingleActivator(LogicalKeyboardKey.keyP, control: _c)], whileTyping: true),
+  const DesktopShortcut('player', 'Ctrl+P', 'Full-screen player', [
+    SingleActivator(LogicalKeyboardKey.keyP, control: _c, includeRepeats: false), // (it closes it too: once a press)
+  ], whileTyping: true),
   const DesktopShortcut('queue', 'Ctrl+Shift+Q', 'Show / hide the queue', [
-    SingleActivator(LogicalKeyboardKey.keyQ, control: _c, shift: true),
+    SingleActivator(LogicalKeyboardKey.keyQ, control: _c, shift: true, includeRepeats: false),
   ], whileTyping: true),
   const DesktopShortcut('lyrics', 'Ctrl+Shift+L', 'Show / hide the lyrics', [
     SingleActivator(LogicalKeyboardKey.keyL, control: _c, shift: true),
@@ -62,6 +64,15 @@ final desktopShortcuts = <DesktopShortcut>[
     ], whileTyping: true),
   const DesktopShortcut('quit', 'Ctrl+Q', 'Quit Encore', [SingleActivator(LogicalKeyboardKey.keyQ, control: _c)], whileTyping: true),
 ];
+
+/// The shortcut a key press asks for (null: none, or it belongs to the text field you're typing in).
+String? shortcutOf(KeyEvent e) {
+  for (final s in desktopShortcuts) {
+    if (!s.whileTyping && typing()) continue;
+    if (s.activators.any((a) => a.accepts(e, HardwareKeyboard.instance))) return s.id;
+  }
+  return null;
+}
 
 class _Run extends Intent {
   const _Run(this.id);

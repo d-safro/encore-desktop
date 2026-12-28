@@ -210,6 +210,64 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   static const _minPage = 520.0;
   bool get _panelFits => MediaQuery.sizeOf(context).width - _sideWidth - _panel - 32 >= _minPage;
 
+  /// The windows in the app (an artist opened from the full-screen player gets a second one on top of it).
+  static final _shells = <_DesktopShellState>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _shells.add(this);
+    // The full-screen player and the queue as a page lie over the window, not in it, so their keys never pass
+    // the DesktopShortcuts below. They do pass the navigator that holds them all.
+    Navigator.of(context, rootNavigator: true).focusNode.onKeyEvent = _keyOverWindow;
+  }
+
+  @override
+  void dispose() {
+    _shells.remove(this);
+    super.dispose();
+  }
+
+  static KeyEventResult _keyOverWindow(FocusNode node, KeyEvent e) {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (_shells.isEmpty || focused == null) return KeyEventResult.ignored;
+    final shell = _shells.last;
+    final page = ModalRoute.of(focused);
+    // only a page over the window: the window itself has its shortcuts, a menu or dialog keeps its own keys
+    if (page is! PageRoute || page.navigator?.focusNode != node || page == ModalRoute.of(shell.context)) {
+      return KeyEventResult.ignored;
+    }
+    final id = shortcutOf(e);
+    if (id == null) return KeyEventResult.ignored;
+    shell._runOverWindow(id);
+    return KeyEventResult.handled;
+  }
+
+  /// A shortcut pressed on a page that lies over the window.
+  void _runOverWindow(String id) {
+    final root = Navigator.of(context, rootNavigator: true);
+    final pages = GoRouter.of(context).routerDelegate.currentConfiguration.matches;
+    bool on(String path, [int under = 0]) =>
+        pages.length > under && pages[pages.length - 1 - under].matchedLocation == path;
+    switch (id) {
+      case 'goBack':
+        root.maybePop();
+      case 'player' when on('/player') || (on('/queue') && on('/player', 1)): // closes it, or the queue over it
+      case 'queue' when on('/queue'):
+        root.maybePop();
+      case 'queue':
+        context.push('/queue');
+      case 'search':
+        final window = ModalRoute.of(context);
+        root.popUntil((r) => r == window);
+        desktopSearchFocus.requestFocus();
+      case 'lyrics' || 'nowPlaying' || 'sidebar' || 'goForward': // in the window underneath, out of sight
+        break;
+      default:
+        _run(id);
+    }
+  }
+
   void _run(String id) {
     final h = audioHandler;
     final song = h.currentSong;
