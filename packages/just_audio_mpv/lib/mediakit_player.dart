@@ -554,6 +554,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       _position = Duration.zero;
     }
 
+    // the queue isn't over any more: mpv doesn't say so for the song it's already on
+    if (!opens && _processingState == ProcessingStateMessage.completed) _processingState = ProcessingStateMessage.ready;
+
     // reset position on seek
     _updatePlaybackEvent();
     return SeekResponse();
