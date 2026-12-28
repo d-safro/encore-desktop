@@ -152,8 +152,10 @@ class JustAudioMpv extends JustAudioPlatform {
 
   @override
   Future<DisposeAllPlayersResponse> disposeAllPlayers(DisposeAllPlayersRequest request) async {
-    await Future.wait(_players.values.map((e) => e.release()));
+    // off the list first: just_audio doesn't wait for this before it makes its first player, which stays
+    final old = _players.values.toList();
     _players.clear();
+    await Future.wait(old.map((e) => e.release()));
     return DisposeAllPlayersResponse();
   }
 }
