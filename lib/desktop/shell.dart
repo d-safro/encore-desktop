@@ -170,6 +170,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   @override
   void dispose() {
+    _shells.remove(this);
     _opening?.cancel();
     _page.dispose();
     super.dispose();
@@ -265,12 +266,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     // The full-screen player and the queue as a page lie over the window, not in it, so their keys never pass
     // the DesktopShortcuts below. They do pass the navigator that holds them all.
     Navigator.of(context, rootNavigator: true).focusNode.onKeyEvent = _keyOverWindow;
-  }
-
-  @override
-  void dispose() {
-    _shells.remove(this);
-    super.dispose();
   }
 
   static KeyEventResult _keyOverWindow(FocusNode node, KeyEvent e) {
