@@ -55,6 +55,7 @@ class SecureRelay {
         final v = r.headers.value(h);
         if (v != null) ask.headers.set(h, v);
       }
+      ask.headers.set(HttpHeaders.acceptEncodingHeader, 'identity'); // (Dart asks for gzip by itself, mpv doesn't)
       from = await ask.close();
     } catch (e) {
       if (refusesCertificate(e)) _untrusted?.call(song.host);

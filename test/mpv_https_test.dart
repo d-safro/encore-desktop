@@ -126,6 +126,55 @@ void main() {
     }, skip: skip);
   }
 
+  test('a station whose address is a list of pieces is fetched by mpv itself: the pieces are beside the list, not '
+      'in the relay', () async {
+    JustAudioMpv.relay = await SecureRelay.start(
+      client: HttpClient(context: SecurityContext()..setTrustedCertificates('${dir.path}/ca.crt')),
+    );
+    addTearDown(() async {
+      await JustAudioMpv.relay?.close();
+      JustAudioMpv.relay = null;
+    });
+    final was = JustAudioMpv.trustedCertificates;
+    JustAudioMpv.trustedCertificates = '${dir.path}/ca.crt';
+    addTearDown(() => JustAudioMpv.trustedCertificates = was);
+    final s = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      SecurityContext()
+        ..useCertificateChain('${dir.path}/good.crt')
+        ..usePrivateKey('${dir.path}/good.key'),
+    );
+    addTearDown(() => s.close(force: true));
+    final paths = <String>[];
+    s.listen((r) async {
+      paths.add(r.uri.path);
+      r.response.headers.set('content-type', 'application/vnd.apple.mpegurl');
+      r.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\npiece0.aac\n#EXT-X-ENDLIST\n');
+      await r.response.close().catchError((_) {});
+    }, onError: (_) {});
+    final player = newPlayer();
+    addTearDown(player.dispose);
+    player.setAudioSource(AudioSource.uri(Uri.parse('https://127.0.0.1:${s.port}/live/list.m3u8?token=x'))).ignore();
+    expect(await until(() async => paths.contains('/live/piece0.aac')), isTrue, reason: '$paths');
+  }, skip: skip);
+
+  test('the relay asks for the song as it is, not packed: mpv did not ask for that', () async {
+    final relay = await SecureRelay.start();
+    addTearDown(relay.close);
+    final from = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => from.close(force: true));
+    final packed = <String?>[];
+    from.listen((r) {
+      packed.add(r.headers.value('accept-encoding'));
+      r.response.close();
+    });
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    await (await client.getUrl(Uri.parse(relay.address(Uri.parse('http://127.0.0.1:${from.port}/x'))))).close();
+    expect(packed, ['identity']);
+  });
+
   test('a song that is left is no longer fetched through the relay', () async {
     final relay = await SecureRelay.start();
     addTearDown(relay.close);

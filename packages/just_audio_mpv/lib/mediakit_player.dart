@@ -623,6 +623,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     final relay = JustAudioMpv.relay;
     if (relay == null || u == null || !u.isScheme('https')) return uri;
     if (!u.queryParameters.keys.any(const {'t', 'p', 'token', 'apiKey'}.contains)) return uri;
+    if (u.path.toLowerCase().endsWith('.m3u8')) return uri; // a station too: its pieces are found beside this address
     _relayed.add(relay.address(u));
     return _relayed.last;
   }
