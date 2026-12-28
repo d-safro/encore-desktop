@@ -13,6 +13,7 @@ import 'package:encore/playback/desktop_audio.dart' show soundWave, setSoundWave
 import 'package:encore_core/core/settings.dart' show prefs;
 import 'package:encore_core/data/follows.dart' show Release;
 import 'package:encore_core/data/models.dart' show PodcastEpisode;
+import 'package:encore_core/ui/actions.dart' show toast;
 import 'package:encore_core/ui/screens/player.dart';
 import 'package:encore_core/ui/screens/podcasts.dart' show PodcastScreen;
 import 'package:encore_core/ui/sound_wave.dart';
@@ -139,6 +140,49 @@ void main() {
       await settle(t);
       expect(find.text('Nothing new'), findsOneWidget);
     });
+  });
+
+  group('typing in the search box on another page', () {
+    testWidgets('opens the Search page, and the box keeps the keyboard', (t) async {
+      final router = await pumpDesktop(t, '/home');
+      await t.tap(_searchBox);
+      await t.pump();
+      // one letter: the page opens, and must not take the keyboard for a single frame (the next letters were lost)
+      await t.enterText(_searchBox, 'm');
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect(desktopSearchFocus.hasPrimaryFocus, isTrue, reason: 'frame $i');
+      }
+      expect(router.state.uri.toString(), '/search');
+      t.testTextInput.enterText('marisol');
+      await t.pump(const Duration(milliseconds: 600));
+      await settle(t);
+      expect(desktopSearchFocus.hasPrimaryFocus, isTrue);
+      expect(t.widget<TextField>(_searchBox).controller!.text, 'marisol');
+      expect(find.text('Search your library'), findsNothing); // results, not the empty page
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('and coming back to Search with words in the box shows their results', (t) async {
+      final router = await pumpDesktop(t, '/home');
+      await t.enterText(_searchBox, 'marisol');
+      await t.pump(const Duration(milliseconds: 600));
+      await settle(t);
+      router.go('/radio');
+      await settle(t);
+      router.go('/search');
+      await t.pump(const Duration(milliseconds: 600));
+      await settle(t);
+      expect(find.text('Search your library'), findsNothing);
+    });
+  });
+
+  testWidgets('a message shows above the player bar, not over its controls', (t) async {
+    await pumpDesktop(t, '/home');
+    toast(t.element(_searchBox), 'Added to queue');
+    await settle(t);
+    final message = t.getRect(find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first);
+    expect(message.bottom, lessThanOrEqualTo(t.getRect(find.byType(PlayerBar)).top));
   });
 
   group('the full-screen player in a window', () {

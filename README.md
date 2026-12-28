@@ -120,6 +120,8 @@ the setup program.
   account page (your picture, name and password).
 - The sidebar folds to a strip of icons and playlist covers, each named when the mouse is on it: the « button
   beside "Encore", Ctrl+B, or its edge dragged narrow. The page gets the room, and the app remembers it.
+  In a window less than 900 wide it folds by itself; » still opens it there.
+- Type in the search box on any page and the Search page opens with results as you type.
 - Signed in to Audiobookshelf (Settings › Audiobooks), the sidebar has Audiobooks under Podcasts: click it for
   your books (Home has a row of them too).
 - Right click a song anywhere (a row in any list, a search result, the playing song's cover or name in the

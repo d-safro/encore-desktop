@@ -153,6 +153,47 @@ void main() {
     });
   });
 
+  group('in a narrow window', () {
+    void size(WidgetTester t, double w) => t.view.physicalSize = Size(w, 700) * t.view.devicePixelRatio;
+
+    testWidgets('it folds by itself, and a wide window has it as you left it', (t) async {
+      await pumpDesktop(t, '/home', extraPrefs: {'sidebarWidth': 300.0});
+      expect(_width(t), 300);
+      size(t, sidebarNarrowWindow - 1);
+      await settle(t);
+      expect(_width(t), sidebarRail);
+      expect(prefs.getBool('sidebarCollapsed') ?? false, isFalse); // the window's doing, not a choice
+      size(t, 1300);
+      await settle(t);
+      expect(_width(t), 300);
+    });
+
+    testWidgets('» still opens it there, and « folds it again without changing the wide window\'s', (t) async {
+      await pumpDesktop(t, '/home', size: minWindowSize);
+      expect(_width(t), sidebarRail);
+      await t.tap(find.byTooltip(_open));
+      await settle(t);
+      expect(_width(t), greaterThanOrEqualTo(sidebarMin));
+      await t.tap(find.byTooltip(_fold));
+      await settle(t);
+      expect(_width(t), sidebarRail);
+      expect(prefs.getBool('sidebarCollapsed') ?? false, isFalse);
+      size(t, 1300);
+      await settle(t);
+      expect(_width(t), 248);
+    });
+
+    testWidgets('folded by hand in a wide window, it stays folded in both', (t) async {
+      await pumpDesktop(t, '/home', extraPrefs: {'sidebarCollapsed': true});
+      size(t, 800);
+      await settle(t);
+      expect(_width(t), sidebarRail);
+      size(t, 1300);
+      await settle(t);
+      expect(_width(t), sidebarRail);
+    });
+  });
+
   group('dragging the sidebar\'s edge', () {
     Future<TestGesture> grab(WidgetTester t) async {
       final g = await t.startGesture(t.getCenter(_edge), kind: PointerDeviceKind.mouse);

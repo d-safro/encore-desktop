@@ -1,9 +1,7 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
-
-import 'dart:async';
-
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -97,6 +95,11 @@ double _pref(String k, double d) => prefs.getDouble(k) ?? d;
 /// Its edge dragged narrower than [sidebarFoldAt] folds it.
 const sidebarMin = 200.0, sidebarMax = 360.0, sidebarRail = 72.0, sidebarFoldAt = 140.0;
 
+/// A window narrower than this shows the sidebar folded by itself (open, it took a third of a small window and
+/// squeezed the page into the phone's layouts). Its « » button still opens it there, until the window is wide
+/// again; what you chose in a wide window isn't changed by a narrow one.
+const sidebarNarrowWindow = 900.0;
+
 class DesktopShell extends ConsumerStatefulWidget {
   const DesktopShell({super.key, required this.location, required this.child, this.banner});
   final String location;
@@ -112,10 +115,22 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   late bool _rail = prefs.getBool('sidebarCollapsed') ?? false;
   double? _sideDrag; // where a drag of the sidebar's edge has it, before it snaps
   double _sideBefore = 0; // its open width when that drag began (folded by the drag, it opens at this again)
-  double get _sideWidth => _rail ? sidebarRail : _side;
+  // a narrow window folds it by itself ([sidebarNarrowWindow]), unless it was opened by hand there
+  bool _narrow = false, _openNarrow = false;
+  bool get _folded => _rail || (_narrow && !_openNarrow);
+  double get _sideWidth => _folded ? sidebarRail : _side;
 
   void _toggleSidebar() {
-    setState(() => _rail = !_rail);
+    setState(() {
+      if (_narrow) {
+        // opened here it stays open while the window is narrow; folded again, that's the narrow window's own
+        // way and not a choice to remember
+        _openNarrow = _folded;
+        if (_openNarrow) _rail = false;
+      } else {
+        _rail = !_rail;
+      }
+    });
     prefs.setBool('sidebarCollapsed', _rail);
   }
 
@@ -125,11 +140,41 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     if (_sideDrag == null) _sideBefore = _side;
     final at = (_sideDrag ?? _sideWidth) + dx;
     _sideDrag = at;
+    final fold = at < sidebarFoldAt;
     setState(() {
-      _rail = at < sidebarFoldAt;
-      if (!_rail) _side = at.clamp(sidebarMin, sidebarMax);
+      if (_narrow) {
+        _openNarrow = !fold;
+        if (!fold) _rail = false;
+      } else {
+        _rail = fold;
+      }
+      if (!fold) _side = at.clamp(sidebarMin, sidebarMax);
     });
   }
+
+  // The page's part of the window, as the keyboard sees it (Tab still goes on from it to the rest of the window).
+  final _page = FocusScopeNode(debugLabel: 'page', traversalEdgeBehavior: TraversalEdgeBehavior.parentScope);
+  Timer? _opening;
+
+  /// Typing in the search box on another page opens the Search page. A page that opens takes the keyboard, so
+  /// for that moment it may not: of "marigold" only the first letter got into the box.
+  void _searchTyped() {
+    if (_opening != null) return; // (it's on its way: the letters typed meanwhile are in the box)
+    _page.canRequestFocus = false;
+    _opening = Timer(const Duration(milliseconds: 500), () {
+      _opening = null;
+      _page.canRequestFocus = true;
+    });
+    context.go('/search');
+  }
+
+  @override
+  void dispose() {
+    _opening?.cancel();
+    _page.dispose();
+    super.dispose();
+  }
+
   late double _panel = _pref('panelWidth', 360).clamp(280, 520);
   late SidePanel _shown = SidePanel.values.firstWhere(
     // debug builds can open with a panel (visual checks: ENCORE_PANEL=nowPlaying)
@@ -279,11 +324,23 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final hasSong = ref.watch(mediaItemProvider).value != null;
+    _narrow = MediaQuery.sizeOf(context).width < sidebarNarrowWindow;
+    if (!_narrow) _openNarrow = false;
     return DesktopShortcuts(
       onRun: _run,
       // keyboard focus shown with a ring; menus and panels the desktop's way
       child: FocusRing(child: DesktopSheets(child: Scaffold(
         backgroundColor: windowBackground(cs),
+        // the player bar (and the server-trouble strip) are the window's bottom bar, not the end of its body:
+        // a message ("Added to queue", "Couldn't play …") floats above them instead of lying over the controls
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ?widget.banner,
+            // (a panel the window has no room for isn't open: its button isn't lit)
+            if (hasSong) PlayerBar(panel: _panelFits ? _shown : SidePanel.none, onPanel: _show),
+          ],
+        ),
         body: Column(
           children: [
             Expanded(
@@ -298,7 +355,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                     width: _sideWidth,
                     child: _Pane(
                       // the strip is laid out at its own width while the pane slides, so nothing is squeezed
-                      child: _rail
+                      child: _folded
                           ? OverflowBox(
                               alignment: Alignment.topLeft,
                               minWidth: sidebarRail,
@@ -317,7 +374,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                     onDrag: _dragSidebar,
                     onDone: () {
                       setState(() {
-                        if (_rail) _side = _sideBefore;
+                        if (_folded) _side = _sideBefore;
                         _sideDrag = null;
                       });
                       prefs.setDouble('sidebarWidth', _side);
@@ -333,6 +390,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                             canForward: _forward.isNotEmpty,
                             onBack: back,
                             onForward: forward,
+                            onType: _searchTyped,
                             // one search box, always here: on the Search page it searches as you type
                             onSearchPage: widget.location.startsWith('/search'),
                             offline: ref.watch(offlineProvider),
@@ -340,7 +398,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                                 ? Uri.parse(widget.location).queryParameters['q'] ?? ''
                                 : '',
                           ),
-                          Expanded(child: widget.child),
+                          Expanded(child: FocusScope.withExternalFocusNode(focusScopeNode: _page, child: widget.child)),
                         ],
                       ),
                     ),
@@ -374,9 +432,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                 ],
               ),
             ),
-            ?widget.banner,
-            // (a panel the window has no room for isn't open: its button isn't lit)
-            if (hasSong) PlayerBar(panel: _panelFits ? _shown : SidePanel.none, onPanel: _show),
           ],
         ),
       ))),
@@ -1405,12 +1460,14 @@ class _TopBar extends StatefulWidget {
     required this.canForward,
     required this.onBack,
     required this.onForward,
+    required this.onType,
     required this.query,
     this.onSearchPage = false,
     this.offline = false,
   });
   final bool canBack, canForward, onSearchPage, offline;
   final VoidCallback onBack, onForward;
+  final VoidCallback onType; // something typed while another page shows
   final String query;
 
   @override
@@ -1435,7 +1492,10 @@ class _TopBarState extends State<_TopBar> {
     if (old.query != widget.query && !desktopSearchFocus.hasFocus) _ctl.text = widget.query;
     // what the Search page follows: this box's text while it's open, nothing once it's left
     if (old.onSearchPage != widget.onSearchPage || old.query != widget.query) {
-      searchBoxText?.value = widget.onSearchPage ? _ctl.text : '';
+      // (once the page is there to hear it: said before, a page opened with text in the box stayed empty)
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) searchBoxText?.value = widget.onSearchPage ? _ctl.text : '';
+      });
     }
   }
 
@@ -1481,9 +1541,14 @@ class _TopBarState extends State<_TopBar> {
                   controller: _ctl,
                   focusNode: desktopSearchFocus,
                   textInputAction: TextInputAction.search,
-                  // on the Search page: results as you type (the page follows this box)
+                  // results as you type (the Search page follows this box); typed on any other page, the first
+                  // letter opens the Search page, so there's no Enter to know about
                   onChanged: (q) {
-                    if (widget.onSearchPage) searchBoxText?.value = q;
+                    if (widget.onSearchPage) {
+                      searchBoxText?.value = q;
+                    } else if (q.trim().isNotEmpty) {
+                      widget.onType();
+                    }
                   },
                   onSubmitted: (q) =>
                       context.go(q.trim().isEmpty ? '/search' : '/search?q=${Uri.encodeQueryComponent(q.trim())}'),
