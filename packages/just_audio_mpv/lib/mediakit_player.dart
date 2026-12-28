@@ -47,6 +47,12 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   /// [LoadRequest.initialPosition] or [seek] request before [Player.play] was called and/or finished loading.
   Duration? _setPosition;
 
+  /// Where a song still to be opened starts (its place in the queue, and in the song): see [_startIn].
+  (int, Duration)? _startAt;
+
+  /// That place in the song again, shown until the song itself says where it is.
+  Duration? _landing;
+
   Media? get _currentMedia {
     var medias = _player.state.playlist.medias;
     if (medias.isEmpty) return null;
@@ -73,6 +79,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _set('cache-on-disk', 'no');
     // room above 100 % for the extra gain, where mpv has no volume filter (see applyVolume); nothing else goes there
     _set('volume-max', '400');
+    final native = _player.platform;
+    if (native is NativePlayer) native.onLoadHooks.add(_opening);
 
     _streamSubscriptions = [
       _player.stream.duration.listen((duration) {
@@ -86,6 +94,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _updatePlaybackEvent();
       }),
       _player.stream.position.listen((position) {
+        // (media_kit says 0:00 while a song opens)
+        if (_landing != null && (_startAt != null || position <= Duration.zero)) return;
+        _landing = null;
         _position = position;
         final start = _currentMedia?.start;
         if (start != null) _position -= start;
@@ -134,7 +145,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _updatePlaybackEvent();
       }),
       _player.stream.completed.listen((completed) {
-        _bufferedPosition = _position = Duration.zero;
+        if (completed) _landing = null;
+        _bufferedPosition = Duration.zero;
+        _position = _landing ?? Duration.zero;
         if (completed &&
             // is at the end of the [Playlist]
             _currentIndex == _player.state.playlist.medias.length - 1 &&
@@ -148,6 +161,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _updatePlaybackEvent();
       }),
       _player.stream.error.listen((error) {
+        // a stream sent as it's made can only be played from its start: it plays, just not from where it was asked
+        if (error.startsWith('Cannot seek in this stream') || error.startsWith('You can force it with')) return;
         final errorUri = RegExp(r'Failed to open (.*)\.').firstMatch(error)?[1];
         if (errorUri == null || errorUri == _currentMedia?.uri) {
           _processingState = ProcessingStateMessage.idle;
@@ -169,7 +184,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // dropped here stayed unknown for the rest of the song (no crossfade, no seek bar for a song whose
         // length the server doesn't give), and a paused song showed 0:00, and was saved there, until it played
         if (_song.changed(playlist.medias, playlist.index)) {
-          _bufferedPosition = _position = Duration.zero;
+          _bufferedPosition = Duration.zero;
+          _position = _landing ?? Duration.zero;
           _duration = _currentMedia?.extras?['overrideDuration'];
         }
         _updatePlaybackEvent();
@@ -242,8 +258,10 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _loadCompleter = Completer();
     _currentIndex = request.initialIndex ?? 0;
     _song.forget(); // a new queue
+    _setPosition = null;
+    _startAt = _landing = null;
     _bufferedPosition = Duration.zero;
-    _position = Duration.zero;
+    _position = request.initialPosition ?? Duration.zero;
     _duration = null;
     _processingState = ProcessingStateMessage.loading;
     _errorCode = null;
@@ -257,18 +275,16 @@ class MediaKitPlayer extends AudioPlayerPlatform {
           audioSource.children.map(_convertAudioSourceIntoMediaKit).toList(),
           index: _currentIndex);
 
+      _startIn(playable.medias.elementAtOrNull(_currentIndex), _currentIndex, _position);
       await _player.open(playable, play: _playing);
     } else {
       final playable =
           _convertAudioSourceIntoMediaKit(request.audioSourceMessage);
       _logger.finest('playable is ${playable.toString()}');
+      _startIn(playable, 0, _position);
       await _player.open(playable, play: _playing);
     }
     _mediaOpened = true;
-
-    if (request.initialPosition != null) {
-      _setPosition = _position = request.initialPosition!;
-    }
 
     _updatePlaybackEvent();
     final duration = await _loadCompleter?.future;
@@ -300,6 +316,36 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   Future<void> _set(String key, String value) async {
     final p = _player.platform;
     if (p is NativePlayer) await p.setProperty(key, value);
+  }
+
+  Future<String> _get(String key) async {
+    final p = _player.platform;
+    return p is NativePlayer ? await p.getProperty(key) : '';
+  }
+
+  /// The song mpv opens next, [media] at [index] in the queue, starts at [position].
+  void _startIn(Media? media, int index, Duration position) {
+    _setPosition = null;
+    if (position <= Duration.zero) return;
+    _landing = position;
+    if (media?.start case final start?) {
+      _setPosition = start + position; // a piece of a file: media_kit has a "start" of its own for it
+    } else {
+      _startAt = (index, position);
+    }
+  }
+
+  /// mpv is about to open a song (it waits for this): the one a [seek] asked for starts at the place it asked for.
+  /// (media_kit takes the "start" back when the song ends.)
+  Future<void> _opening() async {
+    // the queue isn't over any more: media_kit notices only while it plays, and would start the queue again on Play
+    final native = _player.platform;
+    if (native is NativePlayer) native.state = native.state.copyWith(completed: false);
+    final to = _startAt;
+    // another song can still be on its way in, when the queue changed right before
+    if (to == null || await _get('playlist-playing-pos') != '${to.$1}') return;
+    _startAt = null;
+    await _set('start', (to.$2.inMilliseconds / 1000).toStringAsFixed(3));
   }
 
   /// This player's volume times the app's volume. The extra gain is a filter; an mpv without that filter (the one
@@ -453,19 +499,26 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   @override
   Future<SeekResponse> seek(SeekRequest request) async {
     _logger.finest('seek(${request.toMap()})');
-    if (request.index != null) {
-      await _player.jump(request.index!);
-      if (!_playing) await _player.pause();
+    _startAt = _landing = null;
+    final index = request.index, position = request.position;
+    // another song: mpv can't seek in it before it's open, and until then still has the last one's length. It's
+    // told where to start as it opens the song (mpv leaves the song it's already on as it is)
+    final opens = index != null && await _get('playlist-pos') != '$index';
+    if (opens) _startIn(_player.state.playlist.medias.elementAtOrNull(index), index, position ?? Duration.zero);
+    if (index != null) {
+      // (media_kit's jump starts the player; paused, the song before could then even end, and Play begin at 0:00)
+      _playing ? await _player.jump(index) : await _set('playlist-pos', '$index');
     }
 
-    final position = request.position;
     if (position != null) {
       _position = position;
 
       final start = _currentMedia?.start;
       var nativePosition = position;
       if (start != null) nativePosition += start;
-      if (_player.state.duration.inSeconds > 0) {
+      if (opens) {
+        // (see _opening; 0:00 is where it starts anyway)
+      } else if (_player.state.duration.inSeconds > 0) {
         await _player.seek(nativePosition);
       } else {
         _setPosition = nativePosition;
