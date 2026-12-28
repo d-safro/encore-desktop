@@ -123,7 +123,8 @@ class DesktopShortcuts extends StatelessWidget {
     },
     child: Actions(
       actions: {_Run: _RunAction(onRun)},
-      child: Focus(autofocus: true, child: child),
+      // (a scope: a text field you click away from hands the keyboard to the nearest one, which must be in here)
+      child: FocusScope(autofocus: true, child: child),
     ),
   );
 }

@@ -1,5 +1,4 @@
 // The keyboard shortcuts in the real window (shell, router, screens) with a pretend server and player.
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:encore/desktop/shell.dart';
 import 'package:encore_core/ui/screens/player.dart' show PlayerScreen, QueueScreen;
+import 'package:encore_core/ui/widgets.dart' show SongTile;
 
 import 'support/ui_rig.dart';
 
@@ -133,6 +133,48 @@ void main() {
       expect(keysDid, ['play', 'play']);
       await _key(t, LogicalKeyboardKey.escape);
       expect(find.byType(PlayerScreen), findsNothing);
+    }, variant: _linux);
+  });
+
+  group('after typing in the search box', () {
+    testWidgets('a click elsewhere gives the shortcuts back', (t) async {
+      await pumpDesktop(t, '/home');
+      await _key(t, LogicalKeyboardKey.keyF, ctrl: true);
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, isEmpty, reason: 'Space types in the box');
+      await t.tapAt(const Offset(260, 400), kind: PointerDeviceKind.mouse);
+      await settle(t);
+      expect(desktopSearchFocus.hasFocus, isFalse);
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, ['play']);
+      await _key(t, LogicalKeyboardKey.keyF, ctrl: true);
+      expect(desktopSearchFocus.hasFocus, isTrue);
+    }, variant: _linux);
+
+    testWidgets('search as you type, click a song, press Space', (t) async {
+      final router = await pumpDesktop(t, '/home');
+      router.go('/search');
+      await settle(t);
+      final box = find.byWidgetPredicate((w) => w is TextField && w.focusNode == desktopSearchFocus);
+      await _click(t, box);
+      await t.enterText(box, 'harbour');
+      await t.pump(const Duration(seconds: 1));
+      await settle(t);
+      await _click(t, find.byType(SongTile).first);
+      keysDid.clear();
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, ['play']);
+    }, variant: _linux);
+
+    testWidgets('Enter on the same search again gives them back too', (t) async {
+      final router = await pumpDesktop(t, '/home');
+      router.go('/search?q=harbour');
+      await settle(t);
+      await _key(t, LogicalKeyboardKey.keyF, ctrl: true);
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await settle(t);
+      await _key(t, LogicalKeyboardKey.space);
+      expect(keysDid, ['play']);
     }, variant: _linux);
   });
 }
