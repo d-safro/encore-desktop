@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform, SecureSocket, SecurityContext;
 import 'dart:math' show pow;
 
 import 'package:flutter/services.dart' show PlatformException;
@@ -7,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'just_audio_mpv.dart';
+import 'relay.dart';
 
 /// An [AudioPlayerPlatform] which wraps `package:media_kit`'s [Player]
 class MediaKitPlayer extends AudioPlayerPlatform {
@@ -77,6 +79,12 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     // never hand a failed address to youtube-dl, and keep the read-ahead in memory
     _set('ytdl', 'no');
     _set('cache-on-disk', 'no');
+    // an https server has to prove it's the one asked for, before it's told the address (which has the login in it).
+    // On Windows the relay sees to that (see JustAudioMpv.relay)
+    if (Platform.isLinux) {
+      _set('tls-verify', 'yes');
+      if (JustAudioMpv.trustedCertificates case final file?) _set('tls-ca-file', file);
+    }
     // room above 100 % for the extra gain, where mpv has no volume filter (see applyVolume); nothing else goes there
     _set('volume-max', '400');
     final native = _player.platform;
@@ -164,6 +172,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // a stream sent as it's made can only be played from its start: it plays, just not from where it was asked
         if (error.startsWith('Cannot seek in this stream') || error.startsWith('You can force it with')) return;
         final errorUri = RegExp(r'Failed to open (.*)\.').firstMatch(error)?[1];
+        final song = Uri.tryParse(errorUri ?? '');
+        if (song != null && song.isScheme('https')) unawaited(_wasItTheCertificate(song));
         if (errorUri == null || errorUri == _currentMedia?.uri) {
           _processingState = ProcessingStateMessage.idle;
           _errorCode = kErrorCode;
@@ -201,6 +211,20 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _logger.warning('mpv ${event.prefix}: ${event.text}');
       }),
     ];
+  }
+
+  /// A song from an https server didn't open: was it for the server's certificate? mpv's own reason isn't always heard
+  /// (FFmpeg tells only the first player), so the app looks for itself, sending nothing.
+  Future<void> _wasItTheCertificate(Uri song) async {
+    final trusted = JustAudioMpv.trustedCertificates;
+    try {
+      final c = await SecureSocket.connect(song.host, song.port,
+          context: trusted == null ? null : (SecurityContext()..setTrustedCertificates(trusted)),
+          timeout: const Duration(seconds: 5));
+      c.destroy();
+    } catch (e) {
+      if (refusesCertificate(e)) JustAudioMpv.onUntrusted?.call(song.host);
+    }
   }
 
   void _updateDuration(Duration duration) {
@@ -258,6 +282,8 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _loadCompleter = Completer();
     _currentIndex = request.initialIndex ?? 0;
     _song.forget(); // a new queue
+    final relayed = [..._relayed];
+    _relayed.clear();
     _setPosition = null;
     _startAt = _landing = null;
     _bufferedPosition = Duration.zero;
@@ -285,6 +311,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       await _player.open(playable, play: _playing);
     }
     _mediaOpened = true;
+    _forgetRelayed(relayed);
 
     _updatePlaybackEvent();
     final duration = await _loadCompleter?.future;
@@ -577,11 +604,30 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _logger.info('releasing player resources');
     _mediaOpened = false;
     await _player.dispose();
+    _forgetRelayed(_relayed);
     // cancel all stream subscriptions
     for (final StreamSubscription subscription in _streamSubscriptions) {
       unawaited(subscription.cancel());
     }
     _streamSubscriptions.clear();
+  }
+
+  final _relayed = <String>[];
+
+  /// The address mpv gets for [uri]: where mpv can't check an https server itself, one that carries your login goes
+  /// through [JustAudioMpv.relay]. (A radio station has nothing of yours to give away, and goes straight.)
+  String _checked(String uri, Uri? u) {
+    final relay = JustAudioMpv.relay;
+    if (relay == null || u == null || !u.isScheme('https')) return uri;
+    if (!u.queryParameters.keys.any(const {'t', 'p', 'token', 'apiKey'}.contains)) return uri;
+    _relayed.add(relay.address(u));
+    return _relayed.last;
+  }
+
+  void _forgetRelayed(List<String> old) {
+    for (final a in old) {
+      JustAudioMpv.relay?.forget(a);
+    }
   }
 
   /// Converts an [AudioSourceMessage] into a [Media] for playback
@@ -592,7 +638,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // where it comes from, without the login (t, s, u, p)
         _logger.fine('open ${u?.scheme}://${u?.host}${u?.path} '
             '${u?.queryParameters.keys.where((k) => !const {'t', 's', 'u', 'p'}.contains(k)).map((k) => '$k=${u.queryParameters[k]}').join('&')}');
-        return Media(uriSource.uri, httpHeaders: audioSource.headers);
+        return Media(_checked(uriSource.uri, u), httpHeaders: audioSource.headers);
 
       // removed because it doesn't seem to be actually working.
       // Related media-kit issue: https://github.com/media-kit/media-kit/issues/28

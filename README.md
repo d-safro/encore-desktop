@@ -137,6 +137,8 @@ the setup program.
 - Colours from Plasma's accent colour (Settings › Appearance › Colour from wallpaper), or the album art, or yours.
 - Sound: equalizer, speed and pitch, skip silence, ReplayGain and crossfade as on the phone, an output device
   picker (PipeWire), and Encore's own volume (also in Plasma's volume applet as "Encore").
+- Over https, music is only played from a server whose certificate this computer trusts (your own authority has to
+  be added to the system's trusted certificates).
 - A **Now playing** panel beside the page (the button in the player bar, or Ctrl+Shift+N): the cover, the song
   and artist, about the artist, up next and the song's details.
 - **Song radio** from what's playing: the radio button in the player bar, or Ctrl+Shift+R (and "Song radio" in

@@ -185,6 +185,10 @@ void main() {
       expect(soundEffectMissing('soundWave'), isNull);
     });
 
+    test('a server whose certificate is not trusted is named, with what to do', () {
+      expect(untrustedMessage('music.example.test'), allOf(contains('music.example.test'), contains('certificate')));
+    });
+
     test('output devices: the system default first, each device once, by kind', () {
       final list = outputDevices(const [
         mpv.AudioDevice('auto', 'Autoselect device'),
