@@ -252,8 +252,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "05530e8aeaa77166fda9e3ee83637bc455280d92"
-      resolved-ref: "05530e8aeaa77166fda9e3ee83637bc455280d92"
+      ref: a235d501ba4c4d801feb7312c2e99029d71a9e6d
+      resolved-ref: a235d501ba4c4d801feb7312c2e99029d71a9e6d
       url: "https://github.com/d-safro/encore-core.git"
     source: git
     version: "1.26.0"
