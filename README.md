@@ -122,6 +122,7 @@ the setup program.
   beside "Encore", Ctrl+B, or its edge dragged narrow. The page gets the room, and the app remembers it.
   In a window less than 900 wide it folds by itself; » still opens it there.
 - Type in the search box on any page and the Search page opens with results as you type.
+  While it's empty it has Pitch, "What's playing?" (Linux).
 - Signed in to Audiobookshelf (Settings › Audiobooks), the sidebar has Audiobooks under Podcasts: click it for
   your books (Home has a row of them too).
 - Right click a song anywhere (a row in any list, a search result, the playing song's cover or name in the
@@ -153,7 +154,7 @@ the setup program.
 - Keyboard: Space play / pause, Ctrl+→ / Ctrl+← next / previous, Shift+→ / Shift+← 10 seconds, Ctrl+↑ / Ctrl+↓
   volume, Ctrl+F search, Ctrl+L like, Ctrl+S shuffle, Ctrl+R repeat, Ctrl+P full-screen player, Ctrl+Shift+Q
   queue, Ctrl+Shift+L lyrics, Ctrl+Shift+R song radio, Ctrl+B fold the sidebar, Ctrl+D devices, Alt+← back,
-  Ctrl+, settings, Ctrl+1…6 sections, Ctrl+Q quit
+  Ctrl+, settings, Ctrl+1…5 sections, Ctrl+Q quit
   (Settings › Desktop › Keyboard shortcuts).
 - Windows: the same app, with the window, tray, media controls, notifications, sound settings and "Start when
   you log in" done the Windows way. The output-device picker lists Windows' devices. The mpv it comes with has

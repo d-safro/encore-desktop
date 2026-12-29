@@ -59,7 +59,7 @@ void main() {
       expect(find.text('PLAYLISTS'), findsNothing);
       final words = find.byType(Text).evaluate().where((e) => t.getTopLeft(find.byElementPredicate((x) => x == e)).dx < 8 + sidebarRail);
       expect(words, isEmpty);
-      for (final name in ['Home', 'Search', 'Discover', 'Radio stations', 'Liked songs', 'Settings']) {
+      for (final name in ['Home', 'Discover', 'Radio stations', 'Liked songs', 'Settings']) {
         expect(_tip(name), findsOneWidget, reason: name);
       }
       expect(find.byTooltip(_fold), findsNothing);
@@ -128,7 +128,7 @@ void main() {
     testWidgets('every row is named for a screen reader', (t) async {
       final sem = t.ensureSemantics();
       await pumpDesktop(t, '/home', extraPrefs: {'sidebarCollapsed': true});
-      for (final name in ['Home', 'Search', 'Liked songs', playlistNames.first]) {
+      for (final name in ['Home', 'Discover', 'Liked songs', playlistNames.first]) {
         expect(find.bySemanticsLabel(name), findsWidgets, reason: name);
       }
       sem.dispose();

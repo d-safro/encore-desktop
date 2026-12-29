@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:encore/desktop/now_playing.dart';
 import 'package:encore/desktop/shell.dart';
+import 'package:encore/desktop/shortcuts.dart' show desktopShortcuts;
+import 'package:encore_core/data/song_id.dart' show canIdentify;
 import 'package:encore_core/ui/screens/player.dart';
 
 import 'support/ui_rig.dart';
@@ -57,6 +59,28 @@ void main() {
       for (final old in ['Downloaded', 'Radio', 'Your stats', 'Downloaded music', 'Favourites']) {
         expect(xs(old).where((x) => x < 248), isEmpty, reason: old);
       }
+    });
+
+    testWidgets('has no Search of its own: the search box over every page is it', (t) async {
+      final router = await pumpDesktop(t, '/home');
+      expect([for (final i in sideSections) i.path], isNot(contains('/search')));
+      // Ctrl+1 … 5 are the sections in order, with none left over
+      expect(desktopShortcuts.where((s) => s.id.startsWith('tab')), hasLength(sideSections.length));
+      // "What's playing?" was only on the empty Search page: now it's in the empty box on any page (Linux)
+      final pitch = find.byTooltip("Pitch · What's playing?");
+      expect(pitch, canIdentify ? findsOneWidget : findsNothing);
+      // Enter in the empty box still opens the Search page itself
+      final box = find.byWidgetPredicate((w) => w is TextField && w.focusNode == desktopSearchFocus);
+      await t.tap(box);
+      await t.pump();
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await settle(t);
+      expect(router.state.uri.toString(), '/search');
+      expect(pitch, canIdentify ? findsOneWidget : findsNothing);
+      await t.enterText(box, 'marisol');
+      await t.pump(const Duration(milliseconds: 600));
+      await settle(t);
+      expect(pitch, findsNothing); // (the box's × is there instead)
     });
 
     test('radio stations and Song radio have different icons', () {

@@ -58,8 +58,8 @@ final desktopShortcuts = <DesktopShortcut>[
   ]),
   const DesktopShortcut('goForward', 'Alt+→', 'Go forward', [SingleActivator(LogicalKeyboardKey.arrowRight, alt: true)]),
   const DesktopShortcut('settings', 'Ctrl+,', 'Settings', [SingleActivator(LogicalKeyboardKey.comma, control: _c)], whileTyping: true),
-  for (var i = 1; i <= 6; i++)
-    DesktopShortcut('tab$i', 'Ctrl+$i', i == 1 ? 'Sidebar sections 1 to 6' : '', [
+  for (var i = 1; i <= 5; i++) // (one for each of sideSections)
+    DesktopShortcut('tab$i', 'Ctrl+$i', i == 1 ? 'Sidebar sections 1 to 5' : '', [
       SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i - 1), control: _c),
     ], whileTyping: true),
   const DesktopShortcut('quit', 'Ctrl+Q', 'Quit Encore', [SingleActivator(LogicalKeyboardKey.keyQ, control: _c)], whileTyping: true),
@@ -163,7 +163,7 @@ Future<void> showShortcutsHelp(BuildContext context) => showDialog(
                           color: cs.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(s.id == 'tab1' ? 'Ctrl+1 … 6' : s.keys, style: t.labelMedium),
+                        child: Text(s.id == 'tab1' ? 'Ctrl+1 … 5' : s.keys, style: t.labelMedium),
                       ),
                     ],
                   ),
