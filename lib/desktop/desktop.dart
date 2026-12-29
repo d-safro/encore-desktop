@@ -124,6 +124,9 @@ class _WindowEvents with WindowListener {
       final b = await windowManager.getBounds();
       await prefs.setBool('windowMaximized', false);
       await prefs.setString('windowBounds', '${b.left},${b.top},${b.width},${b.height}');
+      if (!windowsWindow) return;
+      final px = await _pixels();
+      await prefs.setString('windowPixels', '${px.left},${px.top},${px.width},${px.height}');
     });
   }
 
@@ -152,6 +155,39 @@ Rect? savedBounds(String? s) {
 
 const minWindowSize = Size(760, 520);
 
+/// Windows' screens can each have their own scale. window_manager gives and takes a window's place divided by the
+/// scale of the screen it's on right then, so a place saved on one screen and set from another came out somewhere
+/// else. In pixels there is one desktop: asked for with a scale of 1, that is what the package gives and takes.
+const _window = MethodChannel('window_manager');
+
+Future<Rect> _pixels() async {
+  final b = (await _window.invokeMapMethod<String, double>('getBounds', {'devicePixelRatio': 1.0}))!;
+  return Rect.fromLTWH(b['x']!, b['y']!, b['width']!, b['height']!);
+}
+
+Future<void> _placeInPixels(Rect r) async {
+  // its place first: Windows scales a window that comes to a screen with another scale, so its size (and the
+  // smallest it may be) counts only once it's there
+  final at = {'devicePixelRatio': 1.0, 'x': r.left, 'y': r.top};
+  await _window.invokeMethod('setBounds', at);
+  await _window.invokeMethod('setBounds', {...at, 'width': r.width, 'height': r.height});
+}
+
+/// Windows: where the window goes, in pixels, or null when that's on none of these screens any more. [bounds] is
+/// what earlier versions saved, divided by the scale of a screen they didn't say: it's the first one on which
+/// the window then lies.
+Rect? placeInPixels(String? pixels, String? bounds, List<({Rect area, double scale})> screens) {
+  final px = savedBounds(pixels);
+  if (px != null) return screens.isEmpty || onSomeScreen(px, [for (final s in screens) s.area]) ? px : null;
+  final old = savedBounds(bounds);
+  if (old == null) return null;
+  for (final (:area, :scale) in screens) {
+    final r = old.topLeft * scale & old.size * scale;
+    if (onSomeScreen(r, [area])) return r;
+  }
+  return null;
+}
+
 /// Whether enough of the window (a strip along its top, where you grab it) is on one of these screens.
 /// A window saved on a screen that's since been unplugged isn't.
 bool onSomeScreen(Rect window, List<Rect> screens) {
@@ -162,11 +198,14 @@ bool onSomeScreen(Rect window, List<Rect> screens) {
   });
 }
 
-Future<List<Rect>> _screens() async {
+/// The screens (the parts not under the taskbar), as the window's place is kept: on Windows in pixels, where
+/// each comes divided by its own scale.
+Future<List<({Rect area, double scale})>> _screens() async {
   try {
     return [
       for (final d in await screenRetriever.getAllDisplays())
-        (d.visiblePosition ?? Offset.zero) & (d.visibleSize ?? d.size),
+        if (windowsWindow ? (d.scaleFactor ?? 1).toDouble() : 1.0 case final f)
+          (area: (d.visiblePosition ?? Offset.zero) * f & (d.visibleSize ?? d.size) * f, scale: f),
     ];
   } catch (_) {
     return const [];
@@ -175,22 +214,29 @@ Future<List<Rect>> _screens() async {
 
 Future<void> initWindow() async {
   await windowManager.ensureInitialized();
-  var bounds = savedBounds(prefs.getString('windowBounds'));
+  Rect? bounds;
   // the saved place is used only if it's still on a screen (no screens found: it's kept)
-  if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
-    final screens = await _screens();
-    if (screens.isNotEmpty && !onSomeScreen(bounds, screens)) bounds = null;
+  if (windowsWindow) {
+    bounds = placeInPixels(prefs.getString('windowPixels'), prefs.getString('windowBounds'), await _screens());
+  } else {
+    bounds = savedBounds(prefs.getString('windowBounds'));
+    if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
+      final screens = await _screens();
+      if (screens.isNotEmpty && !onSomeScreen(bounds, [for (final s in screens) s.area])) bounds = null;
+    }
   }
   await windowManager.waitUntilReadyToShow(
     WindowOptions(
       title: 'Encore',
-      size: bounds?.size ?? const Size(1280, 820),
+      size: windowsWindow && bounds != null ? null : bounds?.size ?? const Size(1280, 820),
       minimumSize: minWindowSize,
       center: bounds == null,
     ),
     () async {
-      // Wayland doesn't let apps place their own windows; KWin puts it back where it was itself
-      if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
+      if (bounds != null && windowsWindow) {
+        await _placeInPixels(bounds);
+        // Wayland doesn't let apps place their own windows; KWin puts it back where it was itself
+      } else if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
         await windowManager.setPosition(bounds.topLeft);
       }
       if (prefs.getBool('windowMaximized') == true) await windowManager.maximize();

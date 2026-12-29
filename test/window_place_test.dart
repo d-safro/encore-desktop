@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -137,5 +136,51 @@ void main() {
       ..maximized = false; // GTK says so until the window is shown
     await w.event('resize');
     expect(prefs.getBool('windowMaximized'), isTrue);
+  });
+
+  group('Windows, screens with scales of their own:', () {
+    const laptop = Screen(Rect.fromLTWH(0, 0, 1920, 1080), 1.5);
+    const right = Screen(Rect.fromLTWH(1920, 0, 1920, 1080), 1);
+
+    /// Leaves the window at [place], and starts again (the window is made on the first screen).
+    Future<Rect> again(WidgetTester t, List<Screen> screens, Rect place, {List<Screen>? then}) async {
+      windowsWindow = true;
+      await saved({});
+      final w = PretendWindow(t, screens);
+      await w.open();
+      w.rect = place;
+      await w.event('moved');
+      final next = PretendWindow(t, then ?? screens);
+      await next.open();
+      return next.rect;
+    }
+
+    testWidgets('a window on the other screen opens where it was, as big as it was', (t) async {
+      for (final x in [1940.0, 2240.0, 2640.0]) {
+        final r = Rect.fromLTWH(x, 100, 1200, 800);
+        expect(await again(t, const [laptop, right], r), r);
+      }
+      const main = Screen(Rect.fromLTWH(0, 0, 1920, 1080), 1), small = Screen(Rect.fromLTWH(1920, 0, 1920, 1080), 1.5);
+      const r = Rect.fromLTWH(2000, 100, 1500, 900);
+      expect(await again(t, const [main, small], r), r);
+    });
+
+    testWidgets('that screen unplugged since: the usual size in the middle of the one there is', (t) async {
+      final r = await again(t, const [laptop, right], const Rect.fromLTWH(2240, 100, 1200, 800), then: const [laptop]);
+      expect(r.size, const Size(1920, 1230));
+      expect(r.center.dx, 960);
+    });
+
+    testWidgets('a place an earlier version saved still counts', (t) async {
+      windowsWindow = true;
+      await saved({'windowBounds': '100.0,60.0,1000.0,600.0'}); // on the laptop: divided by 1.5
+      final w = PretendWindow(t, const [laptop, right]);
+      await w.open();
+      expect(w.rect, const Rect.fromLTWH(150, 90, 1500, 900));
+      await saved({'windowBounds': '2600.0,100.0,1200.0,800.0'}); // on the other one
+      final v = PretendWindow(t, const [laptop, right]);
+      await v.open();
+      expect(v.rect, const Rect.fromLTWH(2600, 100, 1200, 800));
+    });
   });
 }
