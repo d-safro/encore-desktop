@@ -7,7 +7,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/material.dart' show Offset, Rect, Size, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:just_audio_mpv/just_audio_mpv.dart';
@@ -82,6 +82,10 @@ String untrustedMessage(String host) =>
 bool get closeToTray => prefs.getBool('closeToTray') ?? true;
 Future<void> setCloseToTray(bool v) => prefs.setBool('closeToTray', v);
 
+/// Windows' ways with a window rather than Linux's (a test sets it).
+@visibleForTesting
+bool windowsWindow = Platform.isWindows;
+
 class _WindowEvents with WindowListener {
   Timer? _save;
 
@@ -111,6 +115,8 @@ class _WindowEvents with WindowListener {
   void _remember() {
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 600), () async {
+      // Linux sends its events for a window still hidden in the tray too, and for one made full screen
+      if (!windowsWindow && (!await windowManager.isVisible() || await windowManager.isFullScreen())) return;
       if (await windowManager.isMaximized()) {
         await prefs.setBool('windowMaximized', true);
         return;
@@ -121,6 +127,11 @@ class _WindowEvents with WindowListener {
     });
   }
 
+  // Linux says "resize" and "move" at every step, and never that it's done; Windows says so at the end
+  @override
+  void onWindowResize() => _remember();
+  @override
+  void onWindowMove() => _remember();
   @override
   void onWindowResized() => _remember();
   @override

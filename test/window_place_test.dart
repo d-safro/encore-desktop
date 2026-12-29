@@ -1,0 +1,141 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:encore/desktop/desktop.dart';
+import 'package:encore_core/core/settings.dart' show prefs;
+
+// The window's size and place kept between runs: the real initWindow() and its listener, with a pretend
+// window_manager and screen_retriever that send the events and do the sums of the real ones (window_manager 0.5.2,
+// screen_retriever_windows 0.2.2).
+
+class Screen {
+  const Screen(this.pixels, this.scale);
+  final Rect pixels;
+  final double scale;
+}
+
+/// The pretend window, in pixels. The first of [screens] is the main one, where the window is made.
+class PretendWindow {
+  PretendWindow(this.t, this.screens);
+  final WidgetTester t;
+  final List<Screen> screens;
+  late Rect rect = Rect.fromLTWH(15, 15, 1280 * screens.first.scale, 820 * screens.first.scale);
+  bool visible = false, maximized = false;
+
+  /// The scale of the screen most of the window is on, as Windows picks it.
+  double get _scale {
+    double on(Screen s) => s.pixels.overlaps(rect) ? s.pixels.intersect(rect).width * s.pixels.intersect(rect).height : 0;
+    return screens.reduce((a, b) => on(b) > on(a) ? b : a).scale;
+  }
+
+  /// SetWindowPos; on Windows the window is then scaled to the screen it came to (WM_DPICHANGED).
+  void _set(Offset? at, Size? size) {
+    final before = _scale;
+    rect = (at ?? rect.topLeft) & (size ?? rect.size);
+    if (windowsWindow && _scale != before) rect = rect.topLeft & (rect.size * (_scale / before));
+  }
+
+  Future<Object?> _window(MethodCall c) async {
+    final a = (c.arguments as Map?) ?? const {};
+    // (the package reads the test's own window for the scale, always 3: the main screen's is meant. Encore asks
+    // for pixels itself with 1)
+    final d = a['devicePixelRatio'] == 1.0 ? 1.0 : screens.first.scale;
+    switch (c.method) {
+      case 'isFullScreen' || 'isMinimized':
+        return false;
+      case 'isMaximized':
+        return maximized;
+      case 'isVisible':
+        return visible;
+      case 'isFocused':
+        return visible;
+      case 'show':
+        visible = true;
+      case 'hide':
+        visible = false;
+      case 'maximize':
+        // Windows shows a window it maximizes; GTK only remembers it until the window is shown
+        maximized = true;
+        if (windowsWindow) visible = true;
+      case 'getBounds':
+        return {'x': rect.left / d, 'y': rect.top / d, 'width': rect.width / d, 'height': rect.height / d};
+      case 'setBounds':
+        Offset? at;
+        Size? size;
+        if (a['x'] != null) at = Offset((a['x'] * d).truncateToDouble(), (a['y'] * d).truncateToDouble());
+        if (a['width'] != null) size = Size((a['width'] * d).truncateToDouble(), (a['height'] * d).truncateToDouble());
+        _set(at, size);
+    }
+    return null;
+  }
+
+  Map _display(Screen s) {
+    final r = s.pixels, f = s.scale;
+    final size = {'width': (r.width / f).roundToDouble(), 'height': (r.height / f).roundToDouble()};
+    return {
+      'id': '', 'name': '', 'scaleFactor': f, 'size': size, 'visibleSize': size,
+      'visiblePosition': {'dx': (r.left / f).roundToDouble(), 'dy': (r.top / f).roundToDouble()},
+    };
+  }
+
+  /// Starts Encore with what the last run left in the settings.
+  Future<void> open() async {
+    final m = t.binding.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(const MethodChannel('window_manager'), _window);
+    m.setMockMethodCallHandler(const MethodChannel('dev.leanflutter.plugins/screen_retriever'), (c) async => switch (c.method) {
+      'getAllDisplays' => {'displays': [for (final s in screens) _display(s)]},
+      'getPrimaryDisplay' => _display(screens.first),
+      'getCursorScreenPoint' => {'dx': 10.0, 'dy': 10.0},
+      _ => null,
+    });
+    await initWindow();
+    await t.pump();
+  }
+
+  /// An event the plugin sends, and the moment it takes to be remembered.
+  Future<void> event(String name) async {
+    await t.binding.defaultBinaryMessenger.handlePlatformMessage('window_manager',
+        const StandardMethodCodec().encodeMethodCall(MethodCall('onEvent', {'eventName': name})), (_) {});
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+  }
+}
+
+Future<void> saved(Map<String, Object> values) async {
+  SharedPreferences.setMockInitialValues(values);
+  prefs = await SharedPreferences.getInstance();
+}
+
+const one = Screen(Rect.fromLTWH(0, 0, 1920, 1080), 1);
+
+void main() {
+  tearDown(() => windowsWindow = false);
+
+  testWidgets('Linux: a window resized and moved opens that way again', (t) async {
+    windowsWindow = false;
+    await saved({});
+    final w = PretendWindow(t, const [one]);
+    await w.open();
+    w.rect = const Rect.fromLTWH(100, 80, 1500, 900);
+    await w.event('resize'); // (GTK's events: there is no "resized" or "moved")
+    w.rect = const Rect.fromLTWH(200, 90, 1500, 900);
+    await w.event('move');
+    final next = PretendWindow(t, const [one]);
+    await next.open();
+    expect(next.rect, const Rect.fromLTWH(200, 90, 1500, 900));
+  });
+
+  testWidgets('Linux: a window still hidden in the tray changes nothing that was kept', (t) async {
+    windowsWindow = false;
+    await saved({'windowMaximized': true, 'windowBounds': '100.0,80.0,1500.0,900.0'});
+    final w = PretendWindow(t, const [one]);
+    await w.open();
+    w
+      ..visible = false
+      ..maximized = false; // GTK says so until the window is shown
+    await w.event('resize');
+    expect(prefs.getBool('windowMaximized'), isTrue);
+  });
+}
