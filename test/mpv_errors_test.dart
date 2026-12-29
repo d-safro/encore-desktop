@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -76,5 +75,34 @@ void main() {
     await expectLater(player.setAudioSource(AudioSource.file('${dir.path}/not there.flac')), throwsA(isA<PlayerException>()));
     final text = File('${dir.path}/a text.flac')..writeAsStringSync('this is no song');
     await expectLater(player.setAudioSource(AudioSource.file(text.path)), throwsA(isA<PlayerException>()));
+  }, skip: noMpv);
+
+  /// Four seconds of silence as MP3 (128 kbit/s, 26 ms a frame), the [damaged] frames full of nonsense.
+  AudioSource mp3({required bool Function(int frame) damaged}) {
+    final file = File('${toneFile(1).parent.path}/song.mp3');
+    file.writeAsBytesSync([
+      for (var i = 0; i < 154; i++) ...[0xff, 0xfb, 0x90, 0xc4, ...List.filled(413, damaged(i) ? 0xff : 0)],
+    ]);
+    return AudioSource.file(file.path);
+  }
+
+  test('a song with a damaged spot goes on after it', () async {
+    await player.setAudioSource(mp3(damaged: (i) => i >= 60 && i < 90));
+    player.play().ignore();
+    expect(await until(() async => player.position > const Duration(seconds: 3)), isTrue);
+    expect(errors, isEmpty);
+  }, skip: noMpv);
+
+  test('a song that is nothing but damage fails', () async {
+    await player.setAudioSource(mp3(damaged: (_) => true)).catchError((_) => null);
+    player.play().ignore();
+    expect(await until(() async => errors.isNotEmpty), isTrue);
+  }, skip: noMpv);
+
+  test('a song damaged up to its end is not held against the next one', () async {
+    await player.setAudioSources([mp3(damaged: (i) => i >= 60), AudioSource.file(toneFile(20).path)]);
+    player.play().ignore();
+    expect(await until(() async => player.currentIndex == 1 && player.position > const Duration(seconds: 1)), isTrue);
+    expect(errors, isEmpty);
   }, skip: noMpv);
 }
