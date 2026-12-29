@@ -176,7 +176,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     super.dispose();
   }
 
-  late double _panel = _pref('panelWidth', 360).clamp(280, 520);
+  late double _panel = _pref('panelWidth', _panelDefault).clamp(_panelMin, _panelMax);
   late SidePanel _shown = SidePanel.values.firstWhere(
     // debug builds can open with a panel (visual checks: ENCORE_PANEL=nowPlaying)
     (p) => p.name == ((kDebugMode ? Platform.environment['ENCORE_PANEL'] : null) ?? prefs.getString('sidePanel')),
@@ -204,28 +204,46 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   bool get canBack => context.canPop() || _visited.isNotEmpty;
 
+  /// The addresses of the pages on top of each other, the one shown last.
+  List<String> _addresses() {
+    final open = GoRouter.of(context).routerDelegate.currentConfiguration;
+    Iterable<String> of(List<RouteMatchBase> pages) sync* {
+      for (final m in pages) {
+        if (m is ShellRouteMatch) {
+          yield* of(m.matches);
+        } else {
+          yield (m is ImperativeRouteMatch ? m.matches.uri : open.uri).toString();
+        }
+      }
+    }
+
+    return of(open.matches).toList();
+  }
+
   void back() {
     if (!canBack) return;
-    _byHistory = _goingBack = true;
-    final from = widget.location;
-    _forward.add(from);
     if (context.canPop()) {
+      final before = _addresses();
       context.pop();
-      final before = _visited.isNotEmpty ? _visited.removeLast() : null;
-      // the page under it was the same page (opened twice: a click on the playing song's album while on that
-      // album, Ctrl+, in Settings): the window shows what it did, so that wasn't a step back. Left at that, the
-      // next page you opened counted as this Back's (never one to go back to, and Forward kept its old pages).
-      // The step is taken back, and Back goes on to the page before.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_goingBack || widget.location != from) return;
-        _byHistory = _goingBack = false;
-        if (_forward.isNotEmpty) _forward.removeLast();
-        if (before != null) _visited.add(before);
-        back();
-      });
+      final after = _addresses();
+      // a page with no address of its own (a folder in Folders, a tool in Discover, Fix details): closing it was
+      // the step, and the window's history never knew it
+      if (after.length == before.length) return setState(() {});
+      // the page under it is the same page (opened twice: a click on the playing song's album while on that
+      // album, Ctrl+, in Settings): the window shows what it did, so that wasn't a step back. Back goes on to
+      // the page before.
+      if (after.last == before.last) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) back();
+        });
+        return setState(() {});
+      }
+      if (_visited.isNotEmpty) _visited.removeLast();
     } else {
       context.go(_visited.removeLast());
     }
+    _forward.add(widget.location);
+    _byHistory = _goingBack = true;
     setState(() {});
   }
 
@@ -252,9 +270,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     prefs.setString('sidePanel', _shown.name);
   }
 
-  /// The page keeps at least this much room; below it the side panel stays hidden.
+  /// The page keeps at least this much room; below it the side panel stays hidden. A panel made wider than it
+  /// comes gives way first, down to the width it comes with.
   static const _minPage = 520.0;
-  bool get _panelFits => MediaQuery.sizeOf(context).width - _sideWidth - _panel - 32 >= _minPage;
+  static const _panelMin = 280.0, _panelMax = 520.0, _panelDefault = 360.0;
+  double get _panelRoom => MediaQuery.sizeOf(context).width - _sideWidth - 32 - _minPage;
+  bool get _panelFits => _panelRoom >= _panel.clamp(_panelMin, _panelDefault);
+  double get _panelWidth => _panel.clamp(_panelMin, _panelRoom); // (only when it fits)
 
   /// The windows in the app (an artist opened from the full-screen player gets a second one on top of it).
   static final _shells = <_DesktopShellState>[];
@@ -465,12 +487,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   if (_shown != SidePanel.none && _panelFits) ...[
                     _Splitter(
                       onDrag: (dx) {
-                        setState(() => _panel = (_panel - dx).clamp(280, 520));
+                        setState(() => _panel = (_panelWidth - dx).clamp(_panelMin, _panelRoom.clamp(_panelMin, _panelMax)));
                       },
                       onDone: () => prefs.setDouble('panelWidth', _panel),
                     ),
                     SizedBox(
-                      width: _panel,
+                      width: _panelWidth,
                       child: _Pane(
                         child: switch (_shown) {
                           SidePanel.nowPlaying => NowPlayingPanel(

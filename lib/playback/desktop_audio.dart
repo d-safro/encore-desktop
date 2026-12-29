@@ -6,6 +6,7 @@ import 'package:just_audio_mpv/just_audio_mpv.dart' as mpv;
 import 'package:encore_core/core/platform.dart';
 import 'package:encore_core/core/settings.dart';
 import 'package:encore_core/playback/sound.dart' show OutputDevice, eqCentres, eqMinDb, eqMaxDb;
+import 'mpris_volume.dart';
 
 /// Sound on the desktop. mpv plays the music, so the equalizer, skip silence and extra loudness are mpv
 /// filters instead of Android's audio effects, and the output device and volume are Encore's own.
@@ -64,10 +65,16 @@ Future<(double, double)?> desktopLevel() => mpv.JustAudioMpv.level();
 /// Encore's own volume (0..1), remembered between runs. KDE's volume applet shows it as the "Encore" stream.
 double get desktopVolume => prefs.getDouble('desktopVolume') ?? 1.0;
 Future<void> setDesktopVolume(double v) async {
+  if (mprisVolume?.isEcho(v) ?? false) return;
   await mpv.JustAudioMpv.setMasterVolume(v);
   await prefs.setDouble('desktopVolume', v.clamp(0.0, 1.0));
   _volumeChanges.add(v.clamp(0.0, 1.0));
+  unawaited(mprisVolume?.tell(v.clamp(0.0, 1.0)));
 }
+
+/// Linux: the desktop's media controls (named [name] there), told the volume from now on. The player is there.
+Future<void> tellMprisVolume(String name) => (mprisVolume = MprisVolume(name)).tell(desktopVolume);
+MprisVolume? mprisVolume;
 
 final _volumeChanges = StreamController<double>.broadcast();
 Stream<double> get desktopVolumeChanges => _volumeChanges.stream;
@@ -106,9 +113,12 @@ Future<void> setDesktopDevice(String id) async {
   await mpv.JustAudioMpv.setDevice(id);
 }
 
+/// The device in use: the system default too while the chosen one can't be used.
+String get desktopDeviceNow => mpv.JustAudioMpv.deviceNow ?? desktopDevice;
+
 /// (name, kind) of where the sound plays now.
 (String, String) desktopOutput() {
-  final id = desktopDevice;
+  final id = desktopDeviceNow;
   final d = currentOutputDevices().where((d) => d.id == id).firstOrNull;
   if (d == null || id == 'auto') return ('This computer', 'speaker');
   return (d.name, d.kind);

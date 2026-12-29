@@ -145,6 +145,9 @@ class JustAudioMpv extends JustAudioPlatform {
     await Future.wait(_players.values.map((p) => p.applyDevice()));
   }
 
+  /// Where it goes right now: 'auto' too while the chosen device isn't there. Null before the first player.
+  static String? get deviceNow => _players.values.firstOrNull?.deviceNow;
+
   /// The output devices mpv can play to, from any open player (empty before the first one starts).
   static List<AudioDevice> get devices => _players.values.firstOrNull?.devices ?? const [];
   static Stream<List<AudioDevice>> get devicesStream =>

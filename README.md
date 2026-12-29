@@ -133,9 +133,9 @@ the setup program.
   song's sound wave drawn as it plays (Settings › Desktop switches the wave, and the measuring behind it, off).
 - Plasma's media controls, the lock screen, the keyboard's media keys and KDE Connect control Encore (MPRIS).
   On Windows: the media flyout by the volume, the lock screen and the media keys.
-- A tray icon: left click shows or hides the window, right click for play / pause, next and quit, "Switch
-  account ›" (when more than one account is saved here) and "Manage your account…". Closing the
-  window keeps the music playing in the tray (Settings › Desktop). "Start when you log in" starts it in the tray.
+- A tray icon: on Windows a left click shows or hides the window (on Linux it opens the menu), right click for
+  play / pause, next and quit, "Switch account ›" (when more than one account is saved here) and "Manage your
+  account…". Closing the window keeps the music playing in the tray (Settings › Desktop). "Start when you log in" starts it in the tray.
 - Colours from Plasma's accent colour (Settings › Appearance › Colour from wallpaper), or the album art, or yours.
 - Sound: equalizer, speed and pitch, skip silence, ReplayGain and crossfade as on the phone, an output device
   picker (PipeWire), and Encore's own volume (also in Plasma's volume applet as "Encore").

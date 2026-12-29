@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:encore_core/data/account.dart';
 import 'package:encore_core/data/library.dart';
+import 'package:encore_core/data/local_files.dart' show isLocalFileId;
 import 'package:encore_core/data/models.dart';
 import 'package:encore_core/playback/handler.dart';
 import 'package:encore_core/ui/actions.dart';
@@ -88,16 +89,29 @@ class SongDropTarget extends StatelessWidget {
   );
 }
 
+/// The songs of a drop the server can take: not files that are only on this computer, which it never hears of. [no]
+/// says what can't be done with those, when there's nothing else.
+List<Song> _forServer(BuildContext context, List<Song> songs, String no) {
+  final own = songs.where((s) => !isLocalFileId(s.id)).toList();
+  if (own.isEmpty && songs.isNotEmpty) {
+    toast(context, songs.length == 1 ? "A file on this computer can't be $no" : "Files on this computer can't be $no");
+  }
+  return own;
+}
+
 /// Dropped on a playlist: add the songs to it on the server.
 Future<void> dropOnPlaylist(BuildContext context, WidgetRef ref, String id, String name, List<Song> songs) async {
   final c = ref.read(clientProvider);
-  final mine = songs.where((s) => !s.isLookup).toList();
-  if (c == null || mine.isEmpty) return;
+  if (c == null) return;
+  final own = _forServer(context, songs, 'added to a playlist on your server');
+  final mine = own.where((s) => !s.isLookup).toList();
+  if (mine.isEmpty) return;
   try {
     await c.updatePlaylist(id, add: [for (final s in mine) s.id]);
     ref.invalidate(playlistProvider(id));
     ref.invalidate(playlistsProvider);
-    if (context.mounted) toast(context, 'Added ${SongDrag(mine).label} to $name');
+    final rest = own.length < songs.length ? " (files on this computer can't be added)" : '';
+    if (context.mounted) toast(context, 'Added ${SongDrag(mine).label} to $name$rest');
   } catch (e) {
     if (context.mounted) toast(context, "Couldn't add: $e");
   }
@@ -106,12 +120,18 @@ Future<void> dropOnPlaylist(BuildContext context, WidgetRef ref, String id, Stri
 /// Dropped on Liked songs: heart the ones that aren't yet.
 Future<void> dropOnLiked(BuildContext context, WidgetRef ref, List<Song> songs) async {
   final hearts = ref.read(heartsProvider);
-  final todo = songs.where((s) => !s.isLookup && !(hearts[s.id] ?? s.starred)).toList();
+  final todo = _forServer(context, songs, 'liked on your server').where((s) => !s.isLookup && !(hearts[s.id] ?? s.starred)).toList();
   for (final s in todo) {
     if (!context.mounted) return;
     await toggleStarSong(context, ref, s);
   }
-  if (context.mounted && todo.isNotEmpty) toast(context, 'Liked ${SongDrag(todo).label}');
+  if (!context.mounted) return;
+  // (one that couldn't be liked has said so already)
+  final now = ref.read(heartsProvider);
+  final done = todo.where((s) => now[s.id] == true).toList();
+  if (done.isEmpty) return;
+  final not = todo.where((s) => now[s.id] != true).toList();
+  toast(context, 'Liked ${SongDrag(done).label}${not.isEmpty ? '' : ', but not ${SongDrag(not).label}'}');
 }
 
 /// Dropped on the queue: they play after everything else.
