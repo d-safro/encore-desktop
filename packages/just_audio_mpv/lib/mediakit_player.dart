@@ -79,6 +79,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     // never hand a failed address to youtube-dl, and keep the read-ahead in memory
     _set('ytdl', 'no');
     _set('cache-on-disk', 'no');
+    // a server can need a while to find a song before the first of it comes (Conductor up to 25 seconds). media_kit
+    // gives up after 5; whether the server is there at all is found out sooner than this, by the app itself
+    _set('network-timeout', '30');
     // an https server has to prove it's the one asked for, before it's told the address (which has the login in it).
     // On Windows the relay sees to that (see JustAudioMpv.relay)
     if (Platform.isLinux) {
