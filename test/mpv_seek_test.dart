@@ -109,6 +109,23 @@ void main() {
     expect(states.where((s) => s == ProcessingState.completed), hasLength(2));
   }, skip: noMpv);
 
+  test('dragging back into the last song after the queue ended, then Play: it is playing, not over', () async {
+    await twoSongs(seconds: 4);
+    final watch = player.processingStateStream.listen((s) {
+      if (s == ProcessingState.completed) player.pause(); // as the app does
+    });
+    addTearDown(watch.cancel);
+    Future<bool> ended() => until(() async => player.processingState == ProcessingState.completed && !player.playing);
+    await player.seek(const Duration(seconds: 3), index: 1);
+    player.play().ignore();
+    expect(await ended(), isTrue);
+    await player.seek(const Duration(seconds: 1)); // (no index: the seek bar)
+    player.play().ignore();
+    expect(await until(() async => player.position > const Duration(seconds: 2)), isTrue);
+    expect((player.currentIndex, player.processingState), (1, ProcessingState.ready));
+    expect(await ended(), isTrue);
+  }, skip: noMpv);
+
   test('a stream that can only be played from its start is played from there, not skipped', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
