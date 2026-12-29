@@ -171,9 +171,12 @@ class MediaKitPlayer extends AudioPlayerPlatform {
 
         _updatePlaybackEvent();
       }),
-      _player.stream.error.listen((error) {
+      _player.stream.error.listen((error) async {
         // a stream sent as it's made can only be played from its start: it plays, just not from where it was asked
         if (error.startsWith('Cannot seek in this stream') || error.startsWith('You can force it with')) return;
+        // (mpv's first word on a song it can't open: which song, it says in the next one)
+        final unnamed = error.startsWith('tcp:') || error.startsWith('Cannot open file');
+        if (unnamed && _processingState != ProcessingStateMessage.loading && await _isTheNextSong()) return;
         final errorUri = RegExp(r'Failed to open (.*)\.').firstMatch(error)?[1];
         final song = Uri.tryParse(errorUri ?? '');
         if (song != null && song.isScheme('https')) unawaited(_wasItTheCertificate(song));
@@ -214,6 +217,18 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _logger.warning('mpv ${event.prefix}: ${event.text}');
       }),
     ];
+  }
+
+  /// mpv opens the next song while this one plays. "Connection refused" is about this one only while mpv is still
+  /// fetching it.
+  Future<bool> _isTheNextSong() async {
+    final playing = _currentMedia;
+    try {
+      // ('' while no song is open)
+      return await _get('demuxer-cache-idle') != 'no' || !identical(playing, _currentMedia);
+    } catch (_) {
+      return true; // the player was closed meanwhile
+    }
   }
 
   /// A song from an https server didn't open: was it for the server's certificate? mpv's own reason isn't always heard
