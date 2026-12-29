@@ -176,7 +176,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     super.dispose();
   }
 
-  late double _panel = _pref('panelWidth', 360).clamp(280, 520);
+  late double _panel = _pref('panelWidth', _panelDefault).clamp(_panelMin, _panelMax);
   late SidePanel _shown = SidePanel.values.firstWhere(
     // debug builds can open with a panel (visual checks: ENCORE_PANEL=nowPlaying)
     (p) => p.name == ((kDebugMode ? Platform.environment['ENCORE_PANEL'] : null) ?? prefs.getString('sidePanel')),
@@ -270,9 +270,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     prefs.setString('sidePanel', _shown.name);
   }
 
-  /// The page keeps at least this much room; below it the side panel stays hidden.
+  /// The page keeps at least this much room; below it the side panel stays hidden. A panel made wider than it
+  /// comes gives way first, down to the width it comes with.
   static const _minPage = 520.0;
-  bool get _panelFits => MediaQuery.sizeOf(context).width - _sideWidth - _panel - 32 >= _minPage;
+  static const _panelMin = 280.0, _panelMax = 520.0, _panelDefault = 360.0;
+  double get _panelRoom => MediaQuery.sizeOf(context).width - _sideWidth - 32 - _minPage;
+  bool get _panelFits => _panelRoom >= _panel.clamp(_panelMin, _panelDefault);
+  double get _panelWidth => _panel.clamp(_panelMin, _panelRoom); // (only when it fits)
 
   /// The windows in the app (an artist opened from the full-screen player gets a second one on top of it).
   static final _shells = <_DesktopShellState>[];
@@ -483,12 +487,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   if (_shown != SidePanel.none && _panelFits) ...[
                     _Splitter(
                       onDrag: (dx) {
-                        setState(() => _panel = (_panel - dx).clamp(280, 520));
+                        setState(() => _panel = (_panelWidth - dx).clamp(_panelMin, _panelRoom.clamp(_panelMin, _panelMax)));
                       },
                       onDone: () => prefs.setDouble('panelWidth', _panel),
                     ),
                     SizedBox(
-                      width: _panel,
+                      width: _panelWidth,
                       child: _Pane(
                         child: switch (_shown) {
                           SidePanel.nowPlaying => NowPlayingPanel(
