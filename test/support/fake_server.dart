@@ -367,7 +367,8 @@ Map<String, dynamic> answer(String method, Map<String, String> q) {
             for (var i = 0; i < 5; i++)
               {
                 'kind': i == 0 ? 'discover' : 'daily',
-                'playlistId': 'pl$i',
+                // (none of the playlists above: a mix takes no songs, so "Add to playlist" leaves it out)
+                'playlistId': 'pl${8 + i}',
                 'name': i == 0 ? 'Discover Weekly' : 'Daily Mix $i',
                 'comment': '${_artistNames[i]}, ${_artistNames[i + 1]} and more',
                 'coverArt': cover(30 + i),
