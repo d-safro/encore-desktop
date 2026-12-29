@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../playback/desktop_audio.dart' as sound;
+import '../playback/desktop_audio.dart' show tellMprisVolume;
 import '../version.dart';
 import 'desktop.dart' as desktop;
 import 'desktop_page.dart' as page;
@@ -51,6 +52,7 @@ class DesktopHost extends core.EncoreHost {
   @override
   Future<void> afterPlayer(AudioHandler handler, ProviderContainer container) async {
     unawaited(desktop.startTray(handler, container));
+    if (Platform.isLinux) unawaited(tellMprisVolume(desktop.mprisName));
     desktop.beforeQuit = () => container.read(devicesProvider.notifier).bye();
   }
 
