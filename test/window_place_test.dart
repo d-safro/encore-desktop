@@ -21,7 +21,7 @@ class PretendWindow {
   final WidgetTester t;
   final List<Screen> screens;
   late Rect rect = Rect.fromLTWH(15, 15, 1280 * screens.first.scale, 820 * screens.first.scale);
-  bool visible = false, maximized = false;
+  bool visible = false, maximized = false, minimized = false, front = true;
 
   /// The scale of the screen most of the window is on, as Windows picks it.
   double get _scale {
@@ -42,14 +42,16 @@ class PretendWindow {
     // for pixels itself with 1)
     final d = a['devicePixelRatio'] == 1.0 ? 1.0 : screens.first.scale;
     switch (c.method) {
-      case 'isFullScreen' || 'isMinimized':
+      case 'isFullScreen':
         return false;
+      case 'isMinimized':
+        return minimized;
       case 'isMaximized':
         return maximized;
       case 'isVisible':
         return visible;
       case 'isFocused':
-        return visible;
+        return visible && front;
       case 'show':
         visible = true;
       case 'hide':
@@ -93,11 +95,11 @@ class PretendWindow {
     await t.pump();
   }
 
-  /// An event the plugin sends, and the moment it takes to be remembered.
-  Future<void> event(String name) async {
+  /// An event the plugin sends, and [then] (the moment it takes to be remembered).
+  Future<void> event(String name, {Duration then = const Duration(seconds: 1)}) async {
     await t.binding.defaultBinaryMessenger.handlePlatformMessage('window_manager',
         const StandardMethodCodec().encodeMethodCall(MethodCall('onEvent', {'eventName': name})), (_) {});
-    await t.pump(const Duration(seconds: 1));
+    await t.pump(then);
     await t.pump();
   }
 }
@@ -161,6 +163,38 @@ void main() {
       await t.pump(const Duration(seconds: 20)); // (its watch for a tray ends)
     });
   }
+
+  testWidgets('Windows: a click on the tray icon hides the window in front, and shows one that is not', (t) async {
+    windowsWindow = true;
+    await saved({});
+    final w = PretendWindow(t, const [one]);
+    await w.open();
+    Future<void> clickTray() async {
+      // the button going down puts the taskbar in front, coming up it's the click
+      if (w.visible && w.front) {
+        w.front = false;
+        await w.event('blur', then: const Duration(milliseconds: 100));
+      }
+      await toggleWindow();
+    }
+
+    await clickTray();
+    expect(w.visible, isFalse);
+    await t.pump(const Duration(seconds: 1));
+    await clickTray();
+    expect(w.visible, isTrue);
+    // behind another app's window: it comes to the front instead
+    w.front = false;
+    await w.event('blur');
+    await clickTray();
+    expect(w.visible, isTrue);
+    // just minimized: it comes back
+    w.minimized = true;
+    await w.event('blur', then: Duration.zero);
+    await toggleWindow();
+    expect(w.visible, isTrue);
+    await t.pump(const Duration(seconds: 1));
+  });
 
   group('Windows, screens with scales of their own:', () {
     const laptop = Screen(Rect.fromLTWH(0, 0, 1920, 1080), 1.5);

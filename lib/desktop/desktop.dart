@@ -147,7 +147,14 @@ class _WindowEvents with WindowListener {
   // shown by a second start of Encore (windows/runner/main.cpp), not by showWindow
   @override
   void onWindowFocus() async {
+    _justLeft?.cancel();
     if (_maximizeWhenShown && await windowManager.isVisible()) await _maximizeNow();
+  }
+
+  @override
+  void onWindowBlur() {
+    _justLeft?.cancel();
+    _justLeft = Timer(const Duration(milliseconds: 600), () {});
   }
 }
 
@@ -299,8 +306,15 @@ Future<void> showWindow() async {
   await windowManager.focus();
 }
 
+/// Runs for a moment after the window stopped being the one in front.
+Timer? _justLeft;
+
+/// A click on the tray icon (Windows; Linux' tray library opens the menu instead and doesn't say so). The click
+/// itself makes the taskbar the window in front, before this is called: one in front until just now was still
+/// in front for whoever clicked.
 Future<void> toggleWindow() async {
-  if (await windowManager.isVisible() && await windowManager.isFocused()) {
+  final inFront = (_justLeft?.isActive ?? false) || await windowManager.isFocused();
+  if (inFront && await windowManager.isVisible() && !await windowManager.isMinimized()) {
     await windowManager.hide();
   } else {
     await showWindow();
