@@ -40,6 +40,10 @@ WizardStyle=modern
 ; an update closes the running Encore first (it saves where you are as it quits)
 CloseApplications=force
 RestartApplications=no
+; the boxes below are for the first install. Setup would remember the ticked ones and do them again at every update,
+; whatever you changed since: log-in start switched off in Encore, the desktop icon deleted. Not doing them again
+; takes nothing away
+UsePreviousTasks=no
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

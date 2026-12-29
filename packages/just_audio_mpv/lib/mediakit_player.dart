@@ -55,6 +55,13 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   /// That place in the song again, shown until the song itself says where it is.
   Duration? _landing;
 
+  /// How much of the song has played, and how many pieces of it couldn't be before any did (see [_nothingPlays]).
+  Duration _heard = Duration.zero;
+  int _damaged = 0;
+
+  /// When mpv went on to this song from another one in the queue.
+  DateTime? _wentOn;
+
   Media? get _currentMedia {
     var medias = _player.state.playlist.medias;
     if (medias.isEmpty) return null;
@@ -79,6 +86,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     // never hand a failed address to youtube-dl, and keep the read-ahead in memory
     _set('ytdl', 'no');
     _set('cache-on-disk', 'no');
+    // a server can need a while to find a song before the first of it comes (Conductor up to 25 seconds). media_kit
+    // gives up after 5; whether the server is there at all is found out sooner than this, by the app itself
+    _set('network-timeout', '30');
     // an https server has to prove it's the one asked for, before it's told the address (which has the login in it).
     // On Windows the relay sees to that (see JustAudioMpv.relay)
     if (Platform.isLinux) {
@@ -89,6 +99,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _set('volume-max', '400');
     final native = _player.platform;
     if (native is NativePlayer) native.onLoadHooks.add(_opening);
+    if (native is NativePlayer) unawaited(native.observeProperty('current-ao', _outputIs));
 
     _streamSubscriptions = [
       _player.stream.duration.listen((duration) {
@@ -105,10 +116,13 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // (media_kit says 0:00 while a song opens)
         if (_landing != null && (_startAt != null || position <= Duration.zero)) return;
         _landing = null;
+        final was = _position;
         _position = position;
         final start = _currentMedia?.start;
         if (start != null) _position -= start;
         if (_position < Duration.zero) _position = Duration.zero;
+        final step = _position - was;
+        if (step > Duration.zero && step < const Duration(seconds: 1)) _heard += step;
         _updatePlaybackEvent();
       }),
       _player.stream.buffering.listen((isBuffering) {
@@ -168,9 +182,14 @@ class MediaKitPlayer extends AudioPlayerPlatform {
 
         _updatePlaybackEvent();
       }),
-      _player.stream.error.listen((error) {
+      _player.stream.error.listen((error) async {
         // a stream sent as it's made can only be played from its start: it plays, just not from where it was asked
         if (error.startsWith('Cannot seek in this stream') || error.startsWith('You can force it with')) return;
+        // a damaged spot in the file: mpv leaves it out and plays on
+        if (error.startsWith('Error decoding audio') && !_nothingPlays()) return;
+        // (mpv's first word on a song it can't open: which song, it says in the next one)
+        final unnamed = error.startsWith('tcp:') || error.startsWith('Cannot open file');
+        if (unnamed && _processingState != ProcessingStateMessage.loading && await _isTheNextSong()) return;
         final errorUri = RegExp(r'Failed to open (.*)\.').firstMatch(error)?[1];
         final song = Uri.tryParse(errorUri ?? '');
         if (song != null && song.isScheme('https')) unawaited(_wasItTheCertificate(song));
@@ -194,6 +213,10 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         // dropped here stayed unknown for the rest of the song (no crossfade, no seek bar for a song whose
         // length the server doesn't give), and a paused song showed 0:00, and was saved there, until it played
         if (_song.changed(playlist.medias, playlist.index)) {
+          _heard = Duration.zero;
+          _damaged = 0;
+          _wentOn = DateTime.now();
+          if (_landing == null) _setPosition = null; // (it was for the song before, which never said its length)
           _bufferedPosition = Duration.zero;
           _position = _landing ?? Duration.zero;
           _duration = _currentMedia?.extras?['overrideDuration'];
@@ -210,7 +233,30 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       _player.stream.log.listen((event) {
         _logger.warning('mpv ${event.prefix}: ${event.text}');
       }),
+      _player.stream.audioDevices.listen((_) => unawaited(_devicesChanged())),
     ];
+  }
+
+  /// mpv opens the next song while this one plays. "Connection refused" is about this one only while mpv is still
+  /// fetching it.
+  Future<bool> _isTheNextSong() async {
+    final playing = _currentMedia;
+    try {
+      // ('' while no song is open)
+      return await _get('demuxer-cache-idle') != 'no' || !identical(playing, _currentMedia);
+    } catch (_) {
+      return true; // the player was closed meanwhile
+    }
+  }
+
+  /// A piece of the song couldn't be decoded: is it so with the whole song? (Of a song opened paused mpv would say
+  /// nothing more, and it would seem to play forever.) True once per song.
+  bool _nothingPlays() {
+    if (_heard >= const Duration(milliseconds: 300)) return false;
+    // right after another song it can still be about that one's end
+    final since = _wentOn;
+    if (since != null && DateTime.now().difference(since) < const Duration(milliseconds: 300)) return false;
+    return ++_damaged == 20;
   }
 
   /// A song from an https server didn't open: was it for the server's certificate? mpv's own reason isn't always heard
@@ -282,6 +328,9 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _loadCompleter = Completer();
     _currentIndex = request.initialIndex ?? 0;
     _song.forget(); // a new queue
+    _heard = Duration.zero;
+    _damaged = 0;
+    _wentOn = null;
     final relayed = [..._relayed];
     _relayed.clear();
     _setPosition = null;
@@ -473,9 +522,47 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     }
   }
 
+  /// Where the sound goes: the device chosen, or the system's default ('auto') while that one can't be used
+  /// (headphones off, a cable out). mpv has no fallback for a device it's told to use: every song would fail.
+  String? get deviceNow => JustAudioMpv.device == null ? null : (_deviceGone ? 'auto' : JustAudioMpv.device);
+  bool _deviceGone = false;
+
+  /// "wasapi/{…}": a device of the computer's, not one of mpv's own names ('auto', 'null').
+  static bool _isReal(String device) => device.contains('/');
+
+  /// A device was chosen, or [devices] changed.
   Future<void> applyDevice() async {
     final d = JustAudioMpv.device;
-    if (d != null) await _set('audio-device', d);
+    if (d == null) return;
+    final listed = devices.map((x) => x.name); // (empty, or only 'auto', before mpv has looked)
+    _deviceGone = _isReal(d) && listed.any(_isReal) && !listed.contains(d);
+    await _useDevice(d);
+  }
+
+  String? _deviceSet;
+  Future<void> _useDevice(String d) async {
+    final to = _deviceGone ? 'auto' : d;
+    if (to == _deviceSet) return; // (another device came or went)
+    _deviceSet = to;
+    // it can go in the middle of a song: with this mpv goes on without sound, instead of ending the song, and
+    // [_outputIs] hears of it
+    await _set('audio-fallback-to-null', _isReal(to) ? 'yes' : 'no');
+    await _set('audio-device', to);
+  }
+
+  Future<void> _devicesChanged() async {
+    try {
+      await applyDevice();
+    } catch (_) {} // the player was closed meanwhile
+  }
+
+  /// mpv's output is [ao] now. 'null' is the silent one: the chosen device couldn't be opened.
+  Future<void> _outputIs(String ao) async {
+    final d = JustAudioMpv.device;
+    if (ao != 'null' || d == null || !_isReal(d) || _deviceGone) return;
+    _logger.warning("$d can't be used: the sound goes to the default device");
+    _deviceGone = true;
+    await _useDevice(d);
   }
 
   List<AudioDevice> get devices => _player.state.audioDevices;
@@ -545,10 +632,13 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       if (start != null) nativePosition += start;
       if (opens) {
         // (see _opening; 0:00 is where it starts anyway)
-      } else if (_player.state.duration.inSeconds > 0) {
-        await _player.seek(nativePosition);
       } else {
+        // a song mpv is still opening (its turn has just come) can't be sought in yet: once its length is known
         _setPosition = nativePosition;
+        if (await _get('duration') != '' || await _get('time-pos') != '') {
+          _setPosition = null;
+          await _player.seek(nativePosition);
+        }
       }
     } else {
       _position = Duration.zero;

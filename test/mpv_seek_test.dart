@@ -41,6 +41,20 @@ void main() {
     expect(player.position, lessThan(const Duration(seconds: 8)));
   }, skip: noMpv);
 
+  test('a place in a song sought as its turn comes (an episode goes on where you stopped)', () async {
+    player = newPlayer();
+    addTearDown(player.dispose);
+    await player.setAudioSources([AudioSource.file(toneFile(3).path), AudioSource.file(toneFile(41).path)]);
+    final watch = player.currentIndexStream.distinct().listen((i) {
+      if (i == 1) player.seek(at); // mpv is only opening it
+    });
+    addTearDown(watch.cancel);
+    await playing();
+    expect(await until(() async => player.currentIndex == 1 && player.position > at), isTrue);
+    await wait(1000);
+    expect(player.position, there());
+  }, skip: noMpv);
+
   for (final paused in [false, true]) {
     test('the ${paused ? 'paused' : 'playing'} song set up again carries on from where it was', () async {
       await twoSongs();
@@ -107,6 +121,23 @@ void main() {
     expect(player.processingState, ProcessingState.ready);
     expect(await ended(), isTrue, reason: 'the app hears of the end again (the next songs, sleep after this song)');
     expect(states.where((s) => s == ProcessingState.completed), hasLength(2));
+  }, skip: noMpv);
+
+  test('dragging back into the last song after the queue ended, then Play: it is playing, not over', () async {
+    await twoSongs(seconds: 4);
+    final watch = player.processingStateStream.listen((s) {
+      if (s == ProcessingState.completed) player.pause(); // as the app does
+    });
+    addTearDown(watch.cancel);
+    Future<bool> ended() => until(() async => player.processingState == ProcessingState.completed && !player.playing);
+    await player.seek(const Duration(seconds: 3), index: 1);
+    player.play().ignore();
+    expect(await ended(), isTrue);
+    await player.seek(const Duration(seconds: 1)); // (no index: the seek bar)
+    player.play().ignore();
+    expect(await until(() async => player.position > const Duration(seconds: 2)), isTrue);
+    expect((player.currentIndex, player.processingState), (1, ProcessingState.ready));
+    expect(await ended(), isTrue);
   }, skip: noMpv);
 
   test('a stream that can only be played from its start is played from there, not skipped', () async {
