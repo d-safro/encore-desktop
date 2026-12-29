@@ -143,6 +143,12 @@ class _WindowEvents with WindowListener {
   void onWindowMaximize() => _remember();
   @override
   void onWindowUnmaximize() => _remember();
+
+  // shown by a second start of Encore (windows/runner/main.cpp), not by showWindow
+  @override
+  void onWindowFocus() async {
+    if (_maximizeWhenShown && await windowManager.isVisible()) await _maximizeNow();
+  }
 }
 
 /// The saved window place, or null the first time. Sizes smaller than the minimum are ignored.
@@ -239,7 +245,14 @@ Future<void> initWindow() async {
       } else if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
         await windowManager.setPosition(bounds.topLeft);
       }
-      if (prefs.getBool('windowMaximized') == true) await windowManager.maximize();
+      if (prefs.getBool('windowMaximized') == true) {
+        // Windows shows a window it maximizes: one started in the tray waits until it's opened
+        if (_startHidden && windowsWindow) {
+          _maximizeWhenShown = true;
+        } else {
+          await windowManager.maximize();
+        }
+      }
       // started hidden (autostart with --hidden): only the tray icon, if there is one
       if (!_startHidden) {
         await windowManager.show();
@@ -271,7 +284,16 @@ void readArgs(List<String> args) => _startHidden = args.contains('--hidden');
 /// Started in the tray, with no window: nobody is looking, so there's no startup animation (see DesktopHost).
 bool get startedHidden => _startHidden;
 
+/// Windows, started in the tray: the window was maximized last time, and is again when it's first shown.
+bool _maximizeWhenShown = false;
+Future<void> _maximizeNow() async {
+  if (!_maximizeWhenShown) return;
+  _maximizeWhenShown = false;
+  await windowManager.maximize();
+}
+
 Future<void> showWindow() async {
+  await _maximizeNow();
   if (await windowManager.isMinimized()) await windowManager.restore();
   await windowManager.show();
   await windowManager.focus();

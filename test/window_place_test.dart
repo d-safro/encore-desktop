@@ -110,7 +110,10 @@ Future<void> saved(Map<String, Object> values) async {
 const one = Screen(Rect.fromLTWH(0, 0, 1920, 1080), 1);
 
 void main() {
-  tearDown(() => windowsWindow = false);
+  tearDown(() {
+    windowsWindow = false;
+    readArgs(const []);
+  });
 
   testWidgets('Linux: a window resized and moved opens that way again', (t) async {
     windowsWindow = false;
@@ -137,6 +140,27 @@ void main() {
     await w.event('resize');
     expect(prefs.getBool('windowMaximized'), isTrue);
   });
+
+  for (final how in ['the tray icon', 'a second start']) {
+    testWidgets('Windows: started in the tray, a window last maximized stays hidden until $how opens it', (t) async {
+      windowsWindow = true;
+      readArgs(const ['--hidden']);
+      await saved({'windowMaximized': true});
+      final w = PretendWindow(t, const [one]);
+      await w.open();
+      expect(w.visible, isFalse);
+      await w.event('focus'); // (Windows can say so of a hidden window)
+      expect(w.visible, isFalse);
+      if (how == 'a second start') {
+        w.visible = true; // windows/runner/main.cpp shows it itself
+        await w.event('focus');
+      } else {
+        await showWindow();
+      }
+      expect((w.visible, w.maximized), (true, true));
+      await t.pump(const Duration(seconds: 20)); // (its watch for a tray ends)
+    });
+  }
 
   group('Windows, screens with scales of their own:', () {
     const laptop = Screen(Rect.fromLTWH(0, 0, 1920, 1080), 1.5);
