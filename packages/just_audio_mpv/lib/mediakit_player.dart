@@ -89,6 +89,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     _set('volume-max', '400');
     final native = _player.platform;
     if (native is NativePlayer) native.onLoadHooks.add(_opening);
+    if (native is NativePlayer) unawaited(native.observeProperty('current-ao', _outputIs));
 
     _streamSubscriptions = [
       _player.stream.duration.listen((duration) {
@@ -210,6 +211,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       _player.stream.log.listen((event) {
         _logger.warning('mpv ${event.prefix}: ${event.text}');
       }),
+      _player.stream.audioDevices.listen((_) => unawaited(_devicesChanged())),
     ];
   }
 
@@ -473,9 +475,47 @@ class MediaKitPlayer extends AudioPlayerPlatform {
     }
   }
 
+  /// Where the sound goes: the device chosen, or the system's default ('auto') while that one can't be used
+  /// (headphones off, a cable out). mpv has no fallback for a device it's told to use: every song would fail.
+  String? get deviceNow => JustAudioMpv.device == null ? null : (_deviceGone ? 'auto' : JustAudioMpv.device);
+  bool _deviceGone = false;
+
+  /// "wasapi/{…}": a device of the computer's, not one of mpv's own names ('auto', 'null').
+  static bool _isReal(String device) => device.contains('/');
+
+  /// A device was chosen, or [devices] changed.
   Future<void> applyDevice() async {
     final d = JustAudioMpv.device;
-    if (d != null) await _set('audio-device', d);
+    if (d == null) return;
+    final listed = devices.map((x) => x.name); // (empty, or only 'auto', before mpv has looked)
+    _deviceGone = _isReal(d) && listed.any(_isReal) && !listed.contains(d);
+    await _useDevice(d);
+  }
+
+  String? _deviceSet;
+  Future<void> _useDevice(String d) async {
+    final to = _deviceGone ? 'auto' : d;
+    if (to == _deviceSet) return; // (another device came or went)
+    _deviceSet = to;
+    // it can go in the middle of a song: with this mpv goes on without sound, instead of ending the song, and
+    // [_outputIs] hears of it
+    await _set('audio-fallback-to-null', _isReal(to) ? 'yes' : 'no');
+    await _set('audio-device', to);
+  }
+
+  Future<void> _devicesChanged() async {
+    try {
+      await applyDevice();
+    } catch (_) {} // the player was closed meanwhile
+  }
+
+  /// mpv's output is [ao] now. 'null' is the silent one: the chosen device couldn't be opened.
+  Future<void> _outputIs(String ao) async {
+    final d = JustAudioMpv.device;
+    if (ao != 'null' || d == null || !_isReal(d) || _deviceGone) return;
+    _logger.warning("$d can't be used: the sound goes to the default device");
+    _deviceGone = true;
+    await _useDevice(d);
   }
 
   List<AudioDevice> get devices => _player.state.audioDevices;

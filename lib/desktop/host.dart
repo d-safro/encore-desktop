@@ -101,7 +101,7 @@ class MpvSound extends core.DesktopSound {
   @override
   List<core.OutputDevice> devices() => sound.currentOutputDevices();
   @override
-  String get device => sound.desktopDevice;
+  String get device => sound.desktopDeviceNow;
   @override
   Future<void> setDevice(String id) => sound.setDesktopDevice(id);
   @override

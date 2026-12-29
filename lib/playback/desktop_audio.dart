@@ -113,9 +113,12 @@ Future<void> setDesktopDevice(String id) async {
   await mpv.JustAudioMpv.setDevice(id);
 }
 
+/// The device in use: the system default too while the chosen one can't be used.
+String get desktopDeviceNow => mpv.JustAudioMpv.deviceNow ?? desktopDevice;
+
 /// (name, kind) of where the sound plays now.
 (String, String) desktopOutput() {
-  final id = desktopDevice;
+  final id = desktopDeviceNow;
   final d = currentOutputDevices().where((d) => d.id == id).firstOrNull;
   if (d == null || id == 'auto') return ('This computer', 'speaker');
   return (d.name, d.kind);
