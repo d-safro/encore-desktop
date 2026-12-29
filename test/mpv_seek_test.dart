@@ -41,6 +41,20 @@ void main() {
     expect(player.position, lessThan(const Duration(seconds: 8)));
   }, skip: noMpv);
 
+  test('a place in a song sought as its turn comes (an episode goes on where you stopped)', () async {
+    player = newPlayer();
+    addTearDown(player.dispose);
+    await player.setAudioSources([AudioSource.file(toneFile(3).path), AudioSource.file(toneFile(41).path)]);
+    final watch = player.currentIndexStream.distinct().listen((i) {
+      if (i == 1) player.seek(at); // mpv is only opening it
+    });
+    addTearDown(watch.cancel);
+    await playing();
+    expect(await until(() async => player.currentIndex == 1 && player.position > at), isTrue);
+    await wait(1000);
+    expect(player.position, there());
+  }, skip: noMpv);
+
   for (final paused in [false, true]) {
     test('the ${paused ? 'paused' : 'playing'} song set up again carries on from where it was', () async {
       await twoSongs();

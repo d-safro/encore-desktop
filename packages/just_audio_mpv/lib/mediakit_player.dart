@@ -216,6 +216,7 @@ class MediaKitPlayer extends AudioPlayerPlatform {
           _heard = Duration.zero;
           _damaged = 0;
           _wentOn = DateTime.now();
+          if (_landing == null) _setPosition = null; // (it was for the song before, which never said its length)
           _bufferedPosition = Duration.zero;
           _position = _landing ?? Duration.zero;
           _duration = _currentMedia?.extras?['overrideDuration'];
@@ -631,10 +632,13 @@ class MediaKitPlayer extends AudioPlayerPlatform {
       if (start != null) nativePosition += start;
       if (opens) {
         // (see _opening; 0:00 is where it starts anyway)
-      } else if (_player.state.duration.inSeconds > 0) {
-        await _player.seek(nativePosition);
       } else {
+        // a song mpv is still opening (its turn has just come) can't be sought in yet: once its length is known
         _setPosition = nativePosition;
+        if (await _get('duration') != '' || await _get('time-pos') != '') {
+          _setPosition = null;
+          await _player.seek(nativePosition);
+        }
       }
     } else {
       _position = Duration.zero;
