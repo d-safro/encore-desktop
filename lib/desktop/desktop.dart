@@ -7,7 +7,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/material.dart' show Offset, Rect, Size, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:just_audio_mpv/just_audio_mpv.dart';
@@ -82,6 +82,10 @@ String untrustedMessage(String host) =>
 bool get closeToTray => prefs.getBool('closeToTray') ?? true;
 Future<void> setCloseToTray(bool v) => prefs.setBool('closeToTray', v);
 
+/// Windows' ways with a window rather than Linux's (a test sets it).
+@visibleForTesting
+bool windowsWindow = Platform.isWindows;
+
 class _WindowEvents with WindowListener {
   Timer? _save;
 
@@ -111,6 +115,8 @@ class _WindowEvents with WindowListener {
   void _remember() {
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 600), () async {
+      // Linux sends its events for a window still hidden in the tray too, and for one made full screen
+      if (!windowsWindow && (!await windowManager.isVisible() || await windowManager.isFullScreen())) return;
       if (await windowManager.isMaximized()) {
         await prefs.setBool('windowMaximized', true);
         return;
@@ -118,9 +124,17 @@ class _WindowEvents with WindowListener {
       final b = await windowManager.getBounds();
       await prefs.setBool('windowMaximized', false);
       await prefs.setString('windowBounds', '${b.left},${b.top},${b.width},${b.height}');
+      if (!windowsWindow) return;
+      final px = await _pixels();
+      await prefs.setString('windowPixels', '${px.left},${px.top},${px.width},${px.height}');
     });
   }
 
+  // Linux says "resize" and "move" at every step, and never that it's done; Windows says so at the end
+  @override
+  void onWindowResize() => _remember();
+  @override
+  void onWindowMove() => _remember();
   @override
   void onWindowResized() => _remember();
   @override
@@ -129,6 +143,19 @@ class _WindowEvents with WindowListener {
   void onWindowMaximize() => _remember();
   @override
   void onWindowUnmaximize() => _remember();
+
+  // shown by a second start of Encore (windows/runner/main.cpp), not by showWindow
+  @override
+  void onWindowFocus() async {
+    _justLeft?.cancel();
+    if (_maximizeWhenShown && await windowManager.isVisible()) await _maximizeNow();
+  }
+
+  @override
+  void onWindowBlur() {
+    _justLeft?.cancel();
+    _justLeft = Timer(const Duration(milliseconds: 600), () {});
+  }
 }
 
 /// The saved window place, or null the first time. Sizes smaller than the minimum are ignored.
@@ -141,6 +168,39 @@ Rect? savedBounds(String? s) {
 
 const minWindowSize = Size(760, 520);
 
+/// Windows' screens can each have their own scale. window_manager gives and takes a window's place divided by the
+/// scale of the screen it's on right then, so a place saved on one screen and set from another came out somewhere
+/// else. In pixels there is one desktop: asked for with a scale of 1, that is what the package gives and takes.
+const _window = MethodChannel('window_manager');
+
+Future<Rect> _pixels() async {
+  final b = (await _window.invokeMapMethod<String, double>('getBounds', {'devicePixelRatio': 1.0}))!;
+  return Rect.fromLTWH(b['x']!, b['y']!, b['width']!, b['height']!);
+}
+
+Future<void> _placeInPixels(Rect r) async {
+  // its place first: Windows scales a window that comes to a screen with another scale, so its size (and the
+  // smallest it may be) counts only once it's there
+  final at = {'devicePixelRatio': 1.0, 'x': r.left, 'y': r.top};
+  await _window.invokeMethod('setBounds', at);
+  await _window.invokeMethod('setBounds', {...at, 'width': r.width, 'height': r.height});
+}
+
+/// Windows: where the window goes, in pixels, or null when that's on none of these screens any more. [bounds] is
+/// what earlier versions saved, divided by the scale of a screen they didn't say: it's the first one on which
+/// the window then lies.
+Rect? placeInPixels(String? pixels, String? bounds, List<({Rect area, double scale})> screens) {
+  final px = savedBounds(pixels);
+  if (px != null) return screens.isEmpty || onSomeScreen(px, [for (final s in screens) s.area]) ? px : null;
+  final old = savedBounds(bounds);
+  if (old == null) return null;
+  for (final (:area, :scale) in screens) {
+    final r = old.topLeft * scale & old.size * scale;
+    if (onSomeScreen(r, [area])) return r;
+  }
+  return null;
+}
+
 /// Whether enough of the window (a strip along its top, where you grab it) is on one of these screens.
 /// A window saved on a screen that's since been unplugged isn't.
 bool onSomeScreen(Rect window, List<Rect> screens) {
@@ -151,11 +211,14 @@ bool onSomeScreen(Rect window, List<Rect> screens) {
   });
 }
 
-Future<List<Rect>> _screens() async {
+/// The screens (the parts not under the taskbar), as the window's place is kept: on Windows in pixels, where
+/// each comes divided by its own scale.
+Future<List<({Rect area, double scale})>> _screens() async {
   try {
     return [
       for (final d in await screenRetriever.getAllDisplays())
-        (d.visiblePosition ?? Offset.zero) & (d.visibleSize ?? d.size),
+        if (windowsWindow ? (d.scaleFactor ?? 1).toDouble() : 1.0 case final f)
+          (area: (d.visiblePosition ?? Offset.zero) * f & (d.visibleSize ?? d.size) * f, scale: f),
     ];
   } catch (_) {
     return const [];
@@ -164,25 +227,39 @@ Future<List<Rect>> _screens() async {
 
 Future<void> initWindow() async {
   await windowManager.ensureInitialized();
-  var bounds = savedBounds(prefs.getString('windowBounds'));
+  Rect? bounds;
   // the saved place is used only if it's still on a screen (no screens found: it's kept)
-  if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
-    final screens = await _screens();
-    if (screens.isNotEmpty && !onSomeScreen(bounds, screens)) bounds = null;
+  if (windowsWindow) {
+    bounds = placeInPixels(prefs.getString('windowPixels'), prefs.getString('windowBounds'), await _screens());
+  } else {
+    bounds = savedBounds(prefs.getString('windowBounds'));
+    if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
+      final screens = await _screens();
+      if (screens.isNotEmpty && !onSomeScreen(bounds, [for (final s in screens) s.area])) bounds = null;
+    }
   }
   await windowManager.waitUntilReadyToShow(
     WindowOptions(
       title: 'Encore',
-      size: bounds?.size ?? const Size(1280, 820),
+      size: windowsWindow && bounds != null ? null : bounds?.size ?? const Size(1280, 820),
       minimumSize: minWindowSize,
       center: bounds == null,
     ),
     () async {
-      // Wayland doesn't let apps place their own windows; KWin puts it back where it was itself
-      if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
+      if (bounds != null && windowsWindow) {
+        await _placeInPixels(bounds);
+        // Wayland doesn't let apps place their own windows; KWin puts it back where it was itself
+      } else if (bounds != null && !Platform.environment.containsKey('WAYLAND_DISPLAY')) {
         await windowManager.setPosition(bounds.topLeft);
       }
-      if (prefs.getBool('windowMaximized') == true) await windowManager.maximize();
+      if (prefs.getBool('windowMaximized') == true) {
+        // Windows shows a window it maximizes: one started in the tray waits until it's opened
+        if (_startHidden && windowsWindow) {
+          _maximizeWhenShown = true;
+        } else {
+          await windowManager.maximize();
+        }
+      }
       // started hidden (autostart with --hidden): only the tray icon, if there is one
       if (!_startHidden) {
         await windowManager.show();
@@ -214,14 +291,30 @@ void readArgs(List<String> args) => _startHidden = args.contains('--hidden');
 /// Started in the tray, with no window: nobody is looking, so there's no startup animation (see DesktopHost).
 bool get startedHidden => _startHidden;
 
+/// Windows, started in the tray: the window was maximized last time, and is again when it's first shown.
+bool _maximizeWhenShown = false;
+Future<void> _maximizeNow() async {
+  if (!_maximizeWhenShown) return;
+  _maximizeWhenShown = false;
+  await windowManager.maximize();
+}
+
 Future<void> showWindow() async {
+  await _maximizeNow();
   if (await windowManager.isMinimized()) await windowManager.restore();
   await windowManager.show();
   await windowManager.focus();
 }
 
+/// Runs for a moment after the window stopped being the one in front.
+Timer? _justLeft;
+
+/// A click on the tray icon (Windows; Linux' tray library opens the menu instead and doesn't say so). The click
+/// itself makes the taskbar the window in front, before this is called: one in front until just now was still
+/// in front for whoever clicked.
 Future<void> toggleWindow() async {
-  if (await windowManager.isVisible() && await windowManager.isFocused()) {
+  final inFront = (_justLeft?.isActive ?? false) || await windowManager.isFocused();
+  if (inFront && await windowManager.isVisible() && !await windowManager.isMinimized()) {
     await windowManager.hide();
   } else {
     await showWindow();

@@ -23,11 +23,13 @@ class TopBarAccountButton extends ConsumerStatefulWidget {
 }
 
 class _TopBarAccountButtonState extends ConsumerState<TopBarAccountButton> {
+  late final TrayAccountActions _actions;
+
   @override
   void initState() {
     super.initState();
     // the tray's "Switch account" and "Manage your account" act through the window that's up
-    trayAccountActions = TrayAccountActions(
+    _actions = TrayAccountActions(
       switchTo: (e) async {
         if (!mounted) return;
         // hosting a Jam, switching asks first: the window comes up for that question
@@ -39,11 +41,12 @@ class _TopBarAccountButtonState extends ConsumerState<TopBarAccountButton> {
         if (mounted) GoRouter.of(context).push('/account');
       },
     );
+    _windows.add(_actions);
   }
 
   @override
   void dispose() {
-    trayAccountActions = null;
+    _windows.remove(_actions);
     super.dispose();
   }
 
@@ -113,7 +116,11 @@ class TrayAccountActions {
   final Future<void> Function() manage;
 }
 
-TrayAccountActions? trayAccountActions;
+/// One for each top bar there is: a page opened from the full-screen player has a second one, over the first.
+final _windows = <TrayAccountActions>[];
+TrayAccountActions? get trayAccountActions => _windows.lastOrNull;
+@visibleForTesting
+set trayAccountActions(TrayAccountActions? a) => a == null ? _windows.clear() : _windows.add(a);
 
 /// Brings the window up (desktop.dart sets it; null in tests).
 Future<void> Function()? trayShowWindow;
