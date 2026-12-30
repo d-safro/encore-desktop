@@ -55,9 +55,9 @@ class SideItem {
 bool _libraryTab(String loc, int tab) =>
     loc.startsWith('/library') && (int.tryParse(Uri.parse(loc).queryParameters['tab'] ?? '0') ?? 0) == tab;
 
+// (no Search: the search box above every page is it, and typing there opens the Search page)
 final sideSections = [
   const SideItem('Home', Icons.home_rounded, '/home'),
-  const SideItem('Search', Icons.search_rounded, '/search'),
   const SideItem('Discover', Icons.auto_awesome_rounded, '/discover'),
   SideItem('Playlists', Icons.queue_music_rounded, '/library?tab=0', match: (l) => _libraryTab(l, 0)),
   // (a podcast's page and Add podcast are under Podcasts too)
@@ -66,7 +66,7 @@ final sideSections = [
 ];
 
 /// Audiobooks, under Podcasts: only when signed in to Audiobookshelf (Settings › Audiobooks). Not one of
-/// [sideSections], so Ctrl+1 … 6 go to the same places either way. A book's page is under it too.
+/// [sideSections], so Ctrl+1 … 5 go to the same places either way. A book's page is under it too.
 final sideAudiobooks = SideItem('Audiobooks', Icons.headphones_rounded, '/audiobooks', match: (l) {
   final p = Uri.parse(l).path;
   return p == '/audiobooks' || p.startsWith('/audiobook/');
@@ -1645,8 +1645,8 @@ class _TopBarState extends State<_TopBar> {
                               if (widget.onSearchPage) searchBoxText?.value = '';
                             },
                           )
-                        // the Search page's "What's playing?" (it has no box of its own on the desktop)
-                        : widget.onSearchPage && !widget.offline && canIdentify
+                        // "What's playing?", while the box is empty: on every page, as the box is
+                        : !widget.offline && canIdentify
                         ? IconButton(
                             tooltip: 'Pitch · What\'s playing?',
                             icon: const Icon(Icons.hearing_rounded, size: 18),
