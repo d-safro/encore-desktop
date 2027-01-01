@@ -385,7 +385,8 @@ Map<String, dynamic> answer(String method, Map<String, String> q) {
             for (var i = 0; i < 6; i++)
               {
                 'artist': _artistNames[i],
-                'date': '2026-12-${(5 + i * 3).toString().padLeft(2, '0')}',
+                // (this year's: a month of another year is shown with its year)
+                'date': '${DateTime.now().year}-12-${(5 + i * 3).toString().padLeft(2, '0')}',
                 'venue': i == 2 ? 'Coliseu dos Recreios — Grande Sala (standing only)' : 'Musicbox',
                 'city': 'Lisbon',
                 'url': 'https://example.com/show$i',
