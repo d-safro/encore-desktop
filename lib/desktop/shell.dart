@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:encore_core/core/appearance.dart';
 import 'package:encore_core/core/settings.dart';
+import 'package:encore_core/data/anonymous_mode.dart';
 import 'package:encore_core/data/devices.dart';
 import 'package:encore_core/data/audiobooks.dart' show absAccountProvider;
 import 'package:encore_core/data/library.dart';
@@ -187,14 +188,15 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   final _visited = <String>[];
   final _forward = <String>[];
   bool _byHistory = false, _goingBack = false;
+  bool _forgets = false; // the page open now was opened in anonymous mode, which has ended: not one to go back to
 
   @override
   void didUpdateWidget(DesktopShell old) {
     super.didUpdateWidget(old);
     if (old.location == widget.location) return;
     if (!_byHistory) _forward.clear(); // somewhere new: Forward has nothing to redo
-    final back = _goingBack;
-    _byHistory = _goingBack = false;
+    final back = _goingBack || _forgets;
+    _byHistory = _goingBack = _forgets = false;
     // Back took its page off the list: the page it left goes to Forward, not back on the list (else the next
     // Back would return to it, and Back would go to and fro between two pages)
     if (back) return;
@@ -403,6 +405,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
+    // anonymous mode is over: Back and Forward don't lead to what was opened in it (Encore goes to Home now)
+    ref.listen(anonymousProvider, (_, on) {
+      if (on) return;
+      _visited.clear();
+      _forward.clear();
+      _forgets = Uri.parse(widget.location).path != '/home';
+    });
     final cs = Theme.of(context).colorScheme;
     final hasSong = ref.watch(mediaItemProvider).value != null;
     _narrow = MediaQuery.sizeOf(context).width < sidebarNarrowWindow;
