@@ -21,6 +21,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:encore_core/core/settings.dart';
 import 'package:encore_core/data/accounts.dart' show AccountEntry, accountsProvider;
+import 'package:encore_core/playback/quiet_handler.dart' show anonymousItem;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderContainer;
 import 'account_menu.dart';
 import 'package:encore_core/data/episode_alerts.dart' show notifications;
@@ -321,13 +322,13 @@ Future<void> toggleWindow() async {
   }
 }
 
-/// Set by the app: say goodbye to your other devices before quitting.
+/// Set by the app, before quitting: what anonymous mode downloaded is deleted, and your other devices hear goodbye.
 Future<void> Function()? beforeQuit;
 
 /// Saves the queue and where you are, then ends the app.
 Future<void> quitApp() async {
   try {
-    await (beforeQuit?.call() ?? Future.value()).timeout(const Duration(seconds: 3));
+    await (beforeQuit?.call() ?? Future.value()).timeout(const Duration(seconds: 8));
   } catch (_) {}
   try {
     await audioHandler.saveNow().timeout(const Duration(seconds: 3));
@@ -346,7 +347,7 @@ bool get songNotifications => prefs.getBool('songNotifications') ?? false;
 Future<void> setSongNotifications(bool v) => prefs.setBool('songNotifications', v);
 
 Future<void> _songNotification(MediaItem m) async {
-  if (!songNotifications) return;
+  if (!songNotifications || m.id == anonymousItem.id) return;
   try {
     if (await windowManager.isVisible() && await windowManager.isFocused()) return;
     await notifications.show(

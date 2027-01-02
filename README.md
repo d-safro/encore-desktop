@@ -30,7 +30,8 @@
   - synced lyrics with translation;
   - stats and your year in review;
   - listening together;
-  - casting to speakers and TVs.
+  - casting to speakers and TVs;
+  - anonymous mode: nothing you do is saved or shown to anyone, and what you download in it is deleted after.
 - **Works with your phone:** sign in with your phone, continue where you left off, and use either as a remote for the other.
 - **Updates itself** with one button (the tar.gz, the Flatpak, the Linux packages and the Windows setup), dark by
   default with a light theme.

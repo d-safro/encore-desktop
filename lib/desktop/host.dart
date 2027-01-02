@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:encore_core/core/host.dart' as core;
 import 'package:encore_core/core/settings.dart' show Settings;
+import 'package:encore_core/data/anonymous_mode.dart';
 import 'package:encore_core/data/devices.dart';
 import 'package:encore_core/data/models.dart';
 import 'package:encore_core/playback/sound.dart' as core;
@@ -53,7 +54,11 @@ class DesktopHost extends core.EncoreHost {
   Future<void> afterPlayer(AudioHandler handler, ProviderContainer container) async {
     unawaited(desktop.startTray(handler, container));
     if (Platform.isLinux) unawaited(tellMprisVolume(desktop.mprisName));
-    desktop.beforeQuit = () => container.read(devicesProvider.notifier).bye();
+    desktop.beforeQuit = () async {
+      // (in anonymous mode: what was downloaded in it goes now, not at the next start)
+      await container.read(anonymousProvider.notifier).quit();
+      await container.read(devicesProvider.notifier).bye();
+    };
   }
 
   @override
